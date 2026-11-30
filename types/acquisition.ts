@@ -1,5 +1,7 @@
 // Captaciones de los asesores: GET {API_BASE}/staff/acquisitions (admin o manager).
-// Filtros opcionales: ?user_id=12 y ?after=2026-01-01T00:00:00 (acquisition_date >= after).
+// Filtros opcionales: ?user_id=12, ?after=2026-01-01T00:00:00 (acquisition_date >= after)
+// y ?before=2026-02-01T00:00:00 (acquisition_date < before). No pagina.
+// Resumen mensual: GET {API_BASE}/staff/acquisitions/summary?from=YYYY-MM-DD&to=YYYY-MM-DD.
 
 /** Fila tal como la devuelve la API (analytics.property_acquisitions + auth.user) */
 export interface AcquisitionApiRow {
@@ -35,6 +37,31 @@ export interface Acquisition {
   businessType: string | null
   salePrice: number | null
   rentPrice: number | null
+  hasStoreroom: boolean | null
+}
+
+/** Fila de /staff/acquisitions/summary: un mes y un asesor */
+export interface AcquisitionSummaryApiRow {
+  /** "YYYY-MM" */
+  month: string
+  /** null = captaciones sin asesor */
+  user_id: number | null
+  first_name: string | null
+  last_name: string | null
+  total: number
+  with_storeroom: number
+  /** Llaves libres de la base (ej. "venta", "arriendo", "sin_tipo") */
+  by_business_type: Record<string, number>
+  /** numeric de Postgres: puede llegar como numero o como texto */
+  sale_price_total: number | string | null
+  rent_price_total: number | string | null
+}
+
+export interface AcquisitionSummaryApiResponse {
+  from: string
+  to: string
+  total: number
+  rows: AcquisitionSummaryApiRow[]
 }
 
 /** Asesor del roster de /staff/users, para color y para listar a quien no capto */

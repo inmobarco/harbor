@@ -55,7 +55,7 @@ function toNumber(value: number | string | null): number | null {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
-function fullName(first: string | null, last: string | null): string {
+export function fullName(first: string | null, last: string | null): string {
   return [first, last].filter(Boolean).join(' ').trim()
 }
 
@@ -72,6 +72,7 @@ export function normalizeAcquisition(row: AcquisitionApiRow): Acquisition {
     businessType: row.business_type,
     salePrice: toNumber(row.sale_price),
     rentPrice: toNumber(row.rent_price),
+    hasStoreroom: row.has_storeroom,
   }
 }
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { RefreshCw } from 'lucide-vue-next'
+import { FileSpreadsheet, RefreshCw } from 'lucide-vue-next'
+import { Button } from '~/components/ui/button'
 
 const {
   canView,
@@ -18,6 +19,8 @@ const {
   fetchAcquisitions,
   ensureLoaded,
 } = useAcquisitions()
+
+const { loading: reportLoading, error: reportError, downloadReport } = useAcquisitionsReport()
 
 const expanded = ref<Set<string>>(new Set())
 
@@ -110,9 +113,21 @@ onMounted(() => {
         <h2 class="text-sm font-semibold text-harbor-black/60 uppercase tracking-wider">
           Captaciones por asesor
         </h2>
+        <Button
+          variant="outline"
+          size="sm"
+          class="ml-auto"
+          :class="reportError ? 'border-harbor-warning/60 text-amber-700' : ''"
+          :disabled="reportLoading"
+          title="Excel con las captaciones del mes anterior y del mes en curso: resumen, desglose por asesor y detalle"
+          @click="downloadReport"
+        >
+          <FileSpreadsheet class="h-4 w-4" />
+          {{ reportLoading ? 'Generando...' : reportError ? 'Error, reintentar' : 'Informe mensual' }}
+        </Button>
         <button
           type="button"
-          class="ml-auto p-1.5 rounded-md text-harbor-black/40 hover:text-harbor-black hover:bg-harbor-surface-gray transition-colors disabled:opacity-40"
+          class="p-1.5 rounded-md text-harbor-black/40 hover:text-harbor-black hover:bg-harbor-surface-gray transition-colors disabled:opacity-40"
           :disabled="loading"
           title="Actualizar"
           @click="fetchAcquisitions()"
