@@ -2,6 +2,7 @@
 import { PanelLeftClose } from 'lucide-vue-next'
 import { ROUTE_MANAGE_ROLES } from '~/types/route'
 import { MAINTENANCE_VIEW_ROLES } from '~/types/maintenance'
+import { NUBY_ROLES } from '~/types/nuby'
 
 const authStore = useAuthStore()
 const { logout } = useAuth()
@@ -21,11 +22,12 @@ const allNavItems: NavItem[] = [
   { label: 'Propiedades', icon: 'Building2', to: '/propiedades' },
   { label: 'Inactivas', icon: null, to: '/propiedades?status=inactive', sub: true },
   { label: 'Agenda', icon: 'Calendar', to: '/agenda' },
-  { label: 'Mapa', icon: 'Map', to: '/mapa' },
   { label: 'Rutero', icon: 'Route', to: '/rutero', roles: ROUTE_MANAGE_ROLES },
   { label: 'Gestionar rutas', icon: null, to: '/rutero/gestionar', sub: true, roles: ROUTE_MANAGE_ROLES },
   { label: 'Mantenimiento', icon: 'Wrench', to: '/mantenimiento', roles: MAINTENANCE_VIEW_ROLES },
-  { label: 'Asesores', icon: 'Users', to: '/asesores' },
+  // /nuby redirige a la primera subseccion (pages/nuby/index.vue)
+  { label: 'Nuby', icon: 'Landmark', to: '/nuby', roles: NUBY_ROLES },
+  { label: 'Contratos', icon: null, to: '/nuby/contratos', sub: true, roles: NUBY_ROLES },
 ]
 
 const navItems = computed(() =>

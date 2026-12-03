@@ -68,7 +68,6 @@ Está diseñado para uso en oficina (**desktop-first**). Los asesores de campo o
 | Tecnología | Versión | Rol |
 |---|---|---|
 | [FullCalendar Vue 3](https://fullcalendar.io) | ^6.1 | Calendario de agenda (day/week/month grid) |
-| [Vue Leaflet](https://vue-leaflet.github.io/vue-leaflet) + [Leaflet](https://leafletjs.com) | ^0.10 / ^1.9 | Mapa interactivo OpenStreetMap |
 | [vue3-apexcharts](https://apexcharts.com) + ApexCharts | ^1.11 / ^5.10 | Gráficas de desempeño |
 | [VueUse](https://vueuse.org) | ^14.2 | Utilidades de composición |
 
@@ -94,14 +93,17 @@ Está diseñado para uso en oficina (**desktop-first**). Los asesores de campo o
 │  ├── useAuth.ts        ├── auth.ts                  │
 │  ├── useWasi.ts        ├── properties.ts            │
 │  ├── useAgenda.ts      ├── agenda.ts                │
-│  ├── useAdvisors.ts    └── advisors.ts              │
+│  ├── useNuby.ts        └── nuby.ts                  │
 │  └── useEncryption.ts                               │
-└───────────┬──────────────────────┬──────────────────┘
-            │                      │
-     ┌──────▼──────┐    ┌──────────▼──────────┐
-     │  Wasi API   │    │  API propia (VPS)   │
-     │ Propiedades │    │ Auth · Citas · Staff │
-     └─────────────┘    └──────────────────────┘
+│                                                     │
+│  server/api/ (funciones Netlify) ── nuby/*          │
+└───────────┬──────────────────────┬─────────┬────────┘
+            │                      │         │
+     ┌──────▼──────┐    ┌──────────▼─────────┐ ┌─────▼──────────┐
+     │  Wasi API   │    │  API propia (VPS)  │ │  Nuby API v2   │
+     │ Propiedades │    │ Auth·Citas·Staff   │ │ Contratos (*)  │
+     └─────────────┘    └────────────────────┘ └────────────────┘
+       (*) solo desde server/: el client secret nunca llega al navegador
                                    │
                         ┌──────────▼──────────┐
                         │   n8n Webhooks      │
@@ -173,6 +175,16 @@ NUXT_PUBLIC_WASI_API_ID=
 NUXT_PUBLIC_API_BASE_URL=https://tu-vps.com/api
 NUXT_PUBLIC_API_TOKEN=
 
+# ─── Sesion en server/ (privadas) ─────────────────────
+# Mismo secreto/algoritmo con que la API propia firma el access token
+NUXT_JWT_SECRET=
+NUXT_JWT_ALGORITHM=HS256
+
+# ─── Nuby API v2 (privadas, solo server/) ─────────────
+NUXT_NUBY_INSTANCE=inmobarco.nuby.app
+NUXT_NUBY_CLIENT_ID=
+NUXT_NUBY_CLIENT_SECRET=
+
 # ─── n8n Webhooks ─────────────────────────────────────
 NUXT_PUBLIC_N8N_WEBHOOK_CREATE_APPOINTMENT=
 
@@ -202,13 +214,12 @@ harbor/
 │   ├── properties/           # PropertyCard, PropertiesGrid, PropertiesTable, FilterPanel
 │   ├── agenda/               # Calendar, AppointmentModal, AppointmentDetails, WeeklySummary…
 │   ├── dashboard/            # KpiCard, RecentProperties, UpcomingAppointments
-│   ├── map/                  # PropertyMap, PropertyPin, PropertyPopup
-│   └── advisors/             # AdvisorCard, AdvisorPerformance, PerformanceChart
+│   └── nuby/                 # ContractsKpis, ContractsFilters, ContractsTable, ContractDrawer
 ├── composables/
 │   ├── useAuth.ts            # Login / logout contra API propia
 │   ├── useWasi.ts            # Búsqueda de propiedades y zonas (Wasi API)
 │   ├── useAgenda.ts          # Asesores, citas y webhook de creación (n8n)
-│   ├── useAdvisors.ts        # [TODO] Métricas de asesores
+│   ├── useNuby.ts            # Contratos de Nuby (via server/api/nuby)
 │   └── useEncryption.ts      # Cifrado XOR + base64 para IDs de propiedades
 ├── layouts/
 │   ├── default.vue           # AppShell: sidebar fija + topbar
@@ -222,8 +233,7 @@ harbor/
 │   ├── login.vue             # Login
 │   ├── propiedades/index.vue # Listado de propiedades
 │   ├── agenda.vue            # Calendario de citas
-│   ├── mapa.vue              # Mapa de propiedades
-│   └── asesores.vue          # Métricas de asesores
+│   └── nuby/contratos.vue    # Contratos activos de Nuby (admin/manager)
 ├── plugins/
 │   └── vue-query.ts          # TanStack Query (staleTime: 5 min)
 ├── public/
@@ -234,12 +244,16 @@ harbor/
 │   ├── auth.ts               # Sesión (token + user en localStorage)
 │   ├── properties.ts         # Lista, filtros, paginación, búsqueda por referencia
 │   ├── agenda.ts             # Asesores, citas, visibilidad por asesor
-│   └── advisors.ts           # [TODO] Métricas de asesores
+│   └── nuby.ts               # Contratos de Nuby (cache 5 min)
+├── server/
+│   ├── api/nuby/             # Proxy a Nuby: valida rol y pagina /contracts/list
+│   └── utils/                # harborAuth (verifica JWT de Harbor), nuby (login + token en memoria)
 ├── types/
 │   ├── auth.ts               # User, LoginPayload, LoginResponse
 │   ├── property.ts           # Property, PropertyFilters, WasiPropertySearchResponse
 │   ├── appointment.ts        # Appointment, CreateAppointmentPayload, AppointmentType/Status
-│   └── advisor.ts            # Advisor, AdvisorMetrics, ADVISOR_COLORS
+│   ├── advisor.ts            # Advisor, ADVISOR_COLORS
+│   └── nuby.ts               # NubyContract, NUBY_ROLES
 ├── nuxt.config.ts
 ├── tailwind.config.ts
 └── .env.example
@@ -255,8 +269,7 @@ harbor/
 | **Dashboard** | `/` | 🚧 En progreso | KPIs, citas próximas, propiedades recientes |
 | **Propiedades** | `/propiedades` | ✅ Completo | Listado/grid desde Wasi, filtros, paginación, búsqueda por referencia, ficha externa cifrada |
 | **Agenda** | `/agenda` | ✅ Completo | FullCalendar con citas por asesor, modal de creación, resumen semanal, filtro por asesor |
-| **Mapa** | `/mapa` | 🚧 En progreso | Leaflet con pins de propiedades activas desde Wasi |
-| **Asesores** | `/asesores` | 🚧 En progreso | Métricas de desempeño por asesor con gráficas ApexCharts |
+| **Nuby › Contratos** | `/nuby/contratos` | ✅ Completo | Contratos activos de Nuby: KPIs, búsqueda, filtros y detalle. Solo admin/manager |
 
 ---
 
@@ -275,14 +288,23 @@ harbor/
 
 - **Variable:** `NUXT_PUBLIC_API_BASE_URL`
 - **Autenticación:** access token (Bearer) + refresh token rotativo de 90 días, en localStorage como `harbor_token` y `harbor_refresh_token`
-- **Composables:** `useAuth.ts`, `useAgenda.ts`, `useAdvisors.ts`
-- **Stores:** `stores/auth.ts`, `stores/agenda.ts`, `stores/advisors.ts`
+- **Composables:** `useAuth.ts`, `useAgenda.ts`
+- **Stores:** `stores/auth.ts`, `stores/agenda.ts`
 - **Endpoints usados:**
   - `POST /login` — autenticación
   - `POST /auth/refresh` — canjea el refresh token por un par nuevo (rotación)
   - `POST /auth/logout` — revoca el refresh token del dispositivo
   - `GET /staff/users` — listado de asesores
   - `GET /staff/appointments` — listado de citas
+
+### Nuby API v2
+
+- **Docs:** https://docs.nuby.ai/books/api-nuby-v2
+- **Variables (privadas):** `NUXT_NUBY_INSTANCE`, `NUXT_NUBY_CLIENT_ID`, `NUXT_NUBY_CLIENT_SECRET` + `NUXT_JWT_SECRET` para validar el rol
+- **Acceso:** solo desde `server/api/nuby/*`. El servidor verifica la firma del JWT de Harbor y exige rol `admin` o `manager`; luego hace login en Nuby (`POST /auth/login`, token de 1 hora en memoria) y consulta.
+- **Scopes del cliente OAuth2:** `read` (contratos) y `catalogs:read` (terceros, facturas, notas)
+- **Endpoints usados:**
+  - `GET /contracts/list` — se pagina completo (page_size 1000) y se filtran los `estado_id = 1` (la API no filtra por estado)
 
 ### n8n Webhooks
 
@@ -317,12 +339,11 @@ Los tokens están definidos en `tailwind.config.ts` y como variables CSS en `ass
 ### MVP — Completar secciones en progreso
 
 - [ ] **Dashboard** — implementar KpiCard con datos reales de API, widget de citas próximas, widget de propiedades recientes
-- [ ] **Mapa** — integrar `PropertyMap.vue` con Leaflet; mostrar pins de propiedades activas desde Wasi con popup de detalle
-- [ ] **Asesores** — conectar `useAdvisors.ts` y `stores/advisors.ts` con la API; implementar gráficas de desempeño en `PerformanceChart.vue`
+- [ ] **Nuby** — siguientes vistas: facturas y cartera pendiente, terceros, notas débito/crédito, auxiliar contable, propiedades
 
 ### Deuda técnica
 
-- [ ] **Revisitar TanStack Query** — el plugin `plugins/vue-query.ts` está registrado (staleTime 5 min) pero ningún store lo usa todavía. `stores/properties.ts` implementa su propio cache manual (clave de request + TTL + dedup de peticiones en vuelo) para precargar propiedades desde `layouts/default.vue`. Evaluar migrar ese store — y luego `agenda` y `advisors` — a `useQuery`/`prefetchQuery` para tener cache multi-clave, invalidación y refetch en background sin código a mano.
+- [ ] **Revisitar TanStack Query** — el plugin `plugins/vue-query.ts` está registrado (staleTime 5 min) pero ningún store lo usa todavía. `stores/properties.ts` implementa su propio cache manual (clave de request + TTL + dedup de peticiones en vuelo) para precargar propiedades desde `layouts/default.vue`. Evaluar migrar ese store — y luego `agenda` y `nuby` — a `useQuery`/`prefetchQuery` para tener cache multi-clave, invalidación y refetch en background sin código a mano.
 
 ### v2 — Funcionalidades futuras
 

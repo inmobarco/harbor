@@ -9,7 +9,6 @@ Harbor es la plataforma interna de operaciones inmobiliarias de Inmobarco. Es un
 - **Estilos:** Tailwind CSS v3 (`@nuxtjs/tailwindcss`) + shadcn-vue (manual: `radix-vue`, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-vue-next`)
 - **Utilidades:** VueUse (`@vueuse/core`)
 - **Tipografía:** Quicksand (font-sans), JetBrains Mono (font-mono)
-- **Mapa:** Vue Leaflet (`@vue-leaflet/vue-leaflet` + `leaflet`)
 - **Calendario:** FullCalendar Vue 3 (`@fullcalendar/vue3` + core, daygrid, timegrid, interaction)
 - **Gráficas:** ApexCharts (`vue3-apexcharts` + `apexcharts`)
 - **Tablas:** TanStack Table (pendiente de integrar)
@@ -32,15 +31,22 @@ Los colores están en `tailwind.config.ts` como `harbor-white`, `harbor-gray`, `
 
 ### Wasi API
 - **URL base:** env `NUXT_PUBLIC_WASI_API_URL`
-- **Qué trae:** Propiedades (listado, filtros, coordenadas para mapa)
+- **Qué trae:** Propiedades (listado, filtros)
 - **Composable:** `useWasi.ts`
 - **Store:** `stores/properties.ts`
 
 ### API Propia (VPS + PostgreSQL)
 - **URL base:** env `NUXT_PUBLIC_API_BASE_URL`
 - **Qué trae:** Citas de asesores, métricas de desempeño, autenticación
-- **Composables:** `useAgenda.ts`, `useAdvisors.ts`, `useAuth.ts`
-- **Stores:** `stores/agenda.ts`, `stores/advisors.ts`, `stores/auth.ts`
+- **Composables:** `useAgenda.ts`, `useAuth.ts`
+- **Stores:** `stores/agenda.ts`, `stores/auth.ts`
+
+### Nuby API v2 (contratos, facturas, contabilidad)
+- **Docs:** https://docs.nuby.ai/books/api-nuby-v2
+- **Solo desde `server/`**: el login de Nuby usa client ID + secret. Variables **privadas** (`runtimeConfig`, sin `public`): `NUXT_NUBY_INSTANCE`, `NUXT_NUBY_CLIENT_ID`, `NUXT_NUBY_CLIENT_SECRET`.
+- **Roles:** `NUBY_ROLES` (admin, manager) en `types/nuby.ts`. Cada ruta `server/api/nuby/*` llama `requireHarborRole(event, NUBY_ROLES)`, que verifica la firma del JWT de Harbor con `NUXT_JWT_SECRET`.
+- **Cliente:** `server/utils/nuby.ts` → `nubyGet(path, query)` (token de 1 h en memoria, reintento ante 401).
+- **Front:** `useNuby.ts`, `stores/nuby.ts`, `pages/nuby/*`, `components/nuby/*`.
 
 ### n8n Webhooks
 - **Webhook crear cita:** env `NUXT_PUBLIC_N8N_WEBHOOK_CREATE_APPOINTMENT`
@@ -51,12 +57,11 @@ Los colores están en `tailwind.config.ts` como `harbor-white`, `harbor-gray`, `
 2. **Dashboard** (`pages/index.vue`) — KPIs, citas próximas, propiedades recientes.
 3. **Propiedades** (`pages/propiedades.vue`) — Lista/grid desde Wasi. Filtros. Sin ficha individual aún.
 4. **Agenda** (`pages/agenda.vue`) — FullCalendar con citas. Modal para crear → webhook n8n.
-5. **Mapa** (`pages/mapa.vue`) — Leaflet con pins de propiedades activas desde Wasi.
-6. **Asesores** (`pages/asesores.vue`) — Métricas de desempeño desde API propia.
+5. **Nuby › Contratos** (`pages/nuby/contratos.vue`) — Contratos activos desde Nuby. Solo admin/manager.
 
 ## Secciones v2 (no implementar aún)
 - CRM Pipeline (requiere mapear Wasi CRM primero)
-- Indicadores avanzados de asesores
+- Nuby: facturas/cartera, terceros, notas débito/crédito, auxiliar contable, propiedades
 
 ## Arquitectura
 
@@ -64,17 +69,17 @@ Los colores están en `tailwind.config.ts` como `harbor-white`, `harbor-gray`, `
 Cada composable encapsula la comunicación con una fuente de datos:
 - `useWasi()` → propiedades, filtros, coordenadas
 - `useAgenda()` → GET/POST citas, webhook n8n
-- `useAdvisors()` → métricas por asesor
+- `useNuby()` → contratos de Nuby (vía `server/api/nuby`), `canViewNuby`
 - `useAuth()` → login, logout, estado sesión
 
 ### Stores (estado global con Pinia)
 - `properties` → lista, filtros activos, paginación
 - `agenda` → citas cargadas, cita seleccionada
-- `advisors` → lista de asesores, métricas
+- `nuby` → contratos activos (cache 5 min)
 - `auth` → user, token, isAuthenticated
 
 ### Middleware
-- `middleware/auth.ts` → verifica sesión, redirige a `/login` si no autenticado. La página de login usa layout `auth` y no pasa por este middleware.
+- `middleware/auth.global.ts` → verifica sesión, redirige a `/login` si no autenticado. Restringe por rol rutas exactas (`ROLE_RESTRICTED`) y secciones completas por prefijo (`ROLE_RESTRICTED_PREFIXES`, p. ej. `/nuby`). Es solo UX: los datos sensibles se protegen en `server/`.
 
 ### Layout
 - `layouts/default.vue` → AppShell con sidebar fija a la izquierda + topbar

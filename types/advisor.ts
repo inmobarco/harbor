@@ -16,15 +16,6 @@ export interface AdvisorApiResponse {
   created_at: string
 }
 
-export interface AdvisorMetrics {
-  // TODO: Metricas de desempeno desde API propia
-  totalAppointments?: number
-  completedAppointments?: number
-  cancelledAppointments?: number
-  conversionRate?: number
-  avgResponseTime?: number
-}
-
 export const ADVISOR_COLORS = [
   '#3b82f6', // blue
   '#ef4444', // red

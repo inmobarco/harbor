@@ -1,11 +1,24 @@
 import { ROUTE_MANAGE_ROLES } from '~/types/route'
 import { MAINTENANCE_VIEW_ROLES } from '~/types/maintenance'
+import { NUBY_ROLES } from '~/types/nuby'
 
 /** Rutas que exigen un rol especifico ademas de la sesion. */
 const ROLE_RESTRICTED: Record<string, readonly string[]> = {
   '/rutero': ROUTE_MANAGE_ROLES,
   '/rutero/gestionar': ROUTE_MANAGE_ROLES,
   '/mantenimiento': MAINTENANCE_VIEW_ROLES,
+}
+
+/** Secciones completas restringidas: el prefijo cubre todas sus subrutas. */
+const ROLE_RESTRICTED_PREFIXES: Record<string, readonly string[]> = {
+  '/nuby': NUBY_ROLES,
+}
+
+function allowedRolesFor(path: string): readonly string[] | undefined {
+  if (ROLE_RESTRICTED[path]) return ROLE_RESTRICTED[path]
+  const prefix = Object.keys(ROLE_RESTRICTED_PREFIXES)
+    .find(p => path === p || path.startsWith(`${p}/`))
+  return prefix ? ROLE_RESTRICTED_PREFIXES[prefix] : undefined
 }
 
 export default defineNuxtRouteMiddleware((to) => {
@@ -15,7 +28,7 @@ export default defineNuxtRouteMiddleware((to) => {
     return navigateTo('/login')
   }
 
-  const allowedRoles = ROLE_RESTRICTED[to.path]
+  const allowedRoles = allowedRolesFor(to.path)
   if (allowedRoles && !allowedRoles.includes(auth.user?.role ?? '')) {
     return navigateTo('/')
   }
