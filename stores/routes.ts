@@ -5,11 +5,13 @@ import { useAgendaStore } from '~/stores/agenda'
 import {
   flattenAdvisorWeek,
   normalizeAdvisorWeek,
+  normalizeCheckIn,
   normalizeComplex,
   normalizeRouteDetail,
   normalizeRouteSummary,
 } from '~/lib/routeMappers'
 import type {
+  CheckInDetail,
   CreateAssignmentPayload,
   CreateRoutePayload,
   ResidentialComplex,
@@ -214,6 +216,33 @@ export const useRoutesStore = defineStore('routes', () => {
     }
   }
 
+  /** Check-ins ya consultados; la foto es una URL firmada que caduca. */
+  const checkIns = ref<Record<number, CheckInDetail>>({})
+
+  /** Margen para no mostrar una foto cuya URL esta a punto de caducar. */
+  const PHOTO_URL_MARGIN_MS = 60_000
+
+  async function fetchCheckIn(checkInId: number): Promise<CheckInDetail> {
+    const cached = checkIns.value[checkInId]
+    if (cached) {
+      const expires = cached.photoUrlExpiresAt ? Date.parse(cached.photoUrlExpiresAt) : Infinity
+      if (expires - Date.now() > PHOTO_URL_MARGIN_MS) return cached
+    }
+
+    const ctx = requestContext()
+    if (!ctx) throw new Error('No hay sesion activa')
+
+    try {
+      const data = await apiFetch<any>(`${ctx.base}/staff/scheduling/check-ins/${checkInId}`)
+      const detail = normalizeCheckIn(data)
+      checkIns.value = { ...checkIns.value, [checkInId]: detail }
+      return detail
+    } catch (err: any) {
+      console.error('Error cargando el check-in:', err)
+      throw new Error(errorMessage(err, 'No se pudo cargar el detalle de la visita'))
+    }
+  }
+
   async function createRoute(payload: CreateRoutePayload): Promise<RouteDetail> {
     const ctx = requestContext()
     if (!ctx) throw new Error('No hay sesion activa')
@@ -339,6 +368,7 @@ export const useRoutesStore = defineStore('routes', () => {
     selectRoute,
     fetchComplexes,
     fetchAssignments,
+    fetchCheckIn,
     createRoute,
     updateRoute,
     deleteRoute,

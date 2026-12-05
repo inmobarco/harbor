@@ -51,6 +51,7 @@ export function useRoutes() {
     loadAll,
     fetchRoutes: store.fetchRoutes,
     fetchAssignments: store.fetchAssignments,
+    fetchCheckIn: store.fetchCheckIn,
     selectRoute: store.selectRoute,
     assignmentsFor: store.assignmentsFor,
     createRoute: store.createRoute,

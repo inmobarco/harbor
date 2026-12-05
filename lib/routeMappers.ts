@@ -1,4 +1,5 @@
 import type {
+  CheckInDetail,
   ResidentialComplex,
   RouteAssignment,
   ScheduleDay,
@@ -108,6 +109,30 @@ export function flattenAdvisorWeek(days: ScheduleDay[], advisorId: string): Rout
     }
   }
   return out
+}
+
+export function normalizeCheckIn(raw: any): CheckInDetail {
+  const distance = toNumberOrNull(raw.distance_m)
+  return {
+    id: Number(raw.id),
+    assignmentId: Number(raw.assignment_id),
+    complexId: Number(raw.complex_id),
+    complexName: raw.complex_name ?? null,
+    advisorId: String(raw.advisor_id),
+    visitDate: String(raw.visit_date ?? ''),
+    visitedAt: raw.visited_at,
+    latitude: Number(raw.latitude),
+    longitude: Number(raw.longitude),
+    accuracyM: toNumberOrNull(raw.accuracy_m),
+    // 0 = el conjunto no tenia coordenadas, la distancia no es valida
+    distanceM: distance ? distance : null,
+    complexLatitude: toNumberOrNull(raw.complex_latitude),
+    complexLongitude: toNumberOrNull(raw.complex_longitude),
+    notes: raw.notes || null,
+    photoUrl: raw.photo_url ?? null,
+    photoContentType: raw.photo_content_type ?? null,
+    photoUrlExpiresAt: raw.photo_url_expires_at ?? null,
+  }
 }
 
 /** Fila de GET /inventory/residential-complexes (SELECT *). */

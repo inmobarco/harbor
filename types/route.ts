@@ -125,3 +125,28 @@ export interface AdvisorWeek {
   advisorId: string
   days: ScheduleDay[]
 }
+
+/** Detalle de un check-in (GET /staff/scheduling/check-ins/{id}). */
+export interface CheckInDetail {
+  id: number
+  assignmentId: number
+  complexId: number
+  complexName: string | null
+  advisorId: string
+  visitDate: string
+  /** ISO 8601 en UTC. */
+  visitedAt: string
+  /** Desde donde se marco el check-in (telefono del asesor). */
+  latitude: number
+  longitude: number
+  accuracyM: number | null
+  /** Telefono ↔ conjunto en metros. null cuando el conjunto no tenia coordenadas (la API manda 0). */
+  distanceM: number | null
+  complexLatitude: number | null
+  complexLongitude: number | null
+  notes: string | null
+  /** URL firmada de R2, caduca en photoUrlExpiresAt. */
+  photoUrl: string | null
+  photoContentType: string | null
+  photoUrlExpiresAt: string | null
+}

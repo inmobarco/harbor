@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle,
 } from 'reka-ui'
-import { CheckCircle2, Clock, X, XCircle } from 'lucide-vue-next'
+import { CheckCircle2, ChevronRight, Clock, X, XCircle } from 'lucide-vue-next'
 import { dayLabel } from '~/types/route'
-import type { ScheduleDay, ScheduledRoute, VisitStatus } from '~/types/route'
+import type { ScheduleDay, ScheduledComplex, ScheduledRoute, VisitStatus } from '~/types/route'
 import type { Advisor } from '~/types/advisor'
 import { formatShortDate, formatVisitTime, percent, routeProgress, visitStatus } from '~/lib/routeWeek'
 
@@ -29,6 +29,17 @@ const items = computed(() => {
     status: visitStatus(complex, props.day!.date, props.today),
   }))
 })
+
+/** Conjunto visitado cuyo check-in se esta viendo; null = lista de la ruta. */
+const viewing = ref<ScheduledComplex | null>(null)
+
+// Otra ruta o panel cerrado: volver a la lista
+watch(() => props.route?.assignmentId, () => { viewing.value = null })
+watch(open, isOpen => { if (!isOpen) viewing.value = null })
+
+function openCheckIn(complex: ScheduledComplex) {
+  if (complex.checkInId != null) viewing.value = complex
+}
 
 const STATUS_META: Record<VisitStatus, { label: string, icon: any, classes: string }> = {
   visited: { label: 'Visitado', icon: CheckCircle2, classes: 'text-emerald-600' },
@@ -84,35 +95,55 @@ const STATUS_META: Record<VisitStatus, { label: string, icon: any, classes: stri
             <p v-if="route.notes" class="text-sm text-harbor-black/70 whitespace-pre-line">{{ route.notes }}</p>
           </div>
 
-          <div class="flex-1 overflow-y-auto p-5">
+          <div v-if="viewing?.checkInId != null" class="flex-1 overflow-y-auto p-5">
+            <RuteroCheckInDetail
+              :check-in-id="viewing.checkInId"
+              :complex-name="viewing.name"
+              :complex-address="viewing.address"
+              @back="viewing = null"
+            />
+          </div>
+
+          <div v-else class="flex-1 overflow-y-auto p-5">
             <h3 class="text-xs font-bold text-harbor-black/60 uppercase tracking-wide mb-3">Orden de visita</h3>
             <ol class="border border-harbor-gray rounded-lg divide-y divide-harbor-gray/60">
-              <li
-                v-for="(item, index) in items"
-                :key="item.complex.complexId"
-                class="px-4 py-2.5 flex items-center gap-3"
-              >
-                <span
-                  class="w-6 h-6 shrink-0 rounded-full text-xs font-mono font-bold flex items-center justify-center
-                         bg-harbor-blue/15 text-harbor-blue-dark"
+              <li v-for="(item, index) in items" :key="item.complex.complexId">
+                <component
+                  :is="item.complex.checkInId != null ? 'button' : 'div'"
+                  :type="item.complex.checkInId != null ? 'button' : undefined"
+                  class="w-full px-4 py-2.5 flex items-center gap-3 text-left"
+                  :class="item.complex.checkInId != null
+                    ? 'hover:bg-harbor-blue/5 focus:outline-none focus-visible:bg-harbor-blue/10 transition-colors'
+                    : ''"
+                  :title="item.complex.checkInId != null ? 'Ver foto, ubicacion y comentario' : undefined"
+                  @click="openCheckIn(item.complex)"
                 >
-                  {{ item.complex.visitOrder ?? index + 1 }}
-                </span>
-                <div class="min-w-0 flex-1">
-                  <p class="text-sm text-harbor-black truncate">{{ item.complex.name }}</p>
-                  <p v-if="item.complex.address" class="text-xs text-harbor-black/45 truncate">
-                    {{ item.complex.address }}
-                  </p>
-                </div>
-                <div class="shrink-0 flex flex-col items-end" :class="STATUS_META[item.status].classes">
-                  <span class="flex items-center gap-1 text-xs font-semibold">
-                    <component :is="STATUS_META[item.status].icon" class="h-4 w-4" />
-                    {{ STATUS_META[item.status].label }}
+                  <span
+                    class="w-6 h-6 shrink-0 rounded-full text-xs font-mono font-bold flex items-center justify-center
+                           bg-harbor-blue/15 text-harbor-blue-dark"
+                  >
+                    {{ item.complex.visitOrder ?? index + 1 }}
                   </span>
-                  <span v-if="item.complex.visitedAt" class="text-[11px] text-harbor-black/50">
-                    {{ formatVisitTime(item.complex.visitedAt) }}
-                  </span>
-                </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-sm text-harbor-black truncate">{{ item.complex.name }}</p>
+                    <p v-if="item.complex.address" class="text-xs text-harbor-black/45 truncate">
+                      {{ item.complex.address }}
+                    </p>
+                  </div>
+                  <div class="shrink-0 flex flex-col items-end" :class="STATUS_META[item.status].classes">
+                    <span class="flex items-center gap-1 text-xs font-semibold">
+                      <component :is="STATUS_META[item.status].icon" class="h-4 w-4" />
+                      {{ STATUS_META[item.status].label }}
+                    </span>
+                    <span v-if="item.complex.visitedAt" class="text-[11px] text-harbor-black/50">
+                      {{ formatVisitTime(item.complex.visitedAt) }}
+                    </span>
+                  </div>
+                  <ChevronRight
+                    v-if="item.complex.checkInId != null"
+                    class="h-4 w-4 shrink-0 text-harbor-black/30"
+                  />
+                </component>
               </li>
             </ol>
             <p v-if="!items.length" class="text-sm text-harbor-black/50">Esta ruta no tiene conjuntos activos.</p>
