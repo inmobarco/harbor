@@ -39,6 +39,8 @@ function formatDuration(minutes: number): string {
 const statusConfig: Record<string, { label: string; class: string }> = {
   pending: { label: 'Pendiente', class: 'bg-amber-100 text-amber-800' },
   confirmed: { label: 'Confirmada', class: 'bg-emerald-100 text-emerald-800' },
+  completed: { label: 'Completada', class: 'bg-sky-100 text-sky-800' },
+  cancelled: { label: 'Cancelada', class: 'bg-slate-200 text-slate-700' },
 }
 </script>
 

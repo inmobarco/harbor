@@ -41,10 +41,12 @@ function formatDateRange(start: Date, end: Date): string {
 export function useAgenda() {
   const store = useAgendaStore()
 
-  // Eventos en formato FullCalendar (solo pending/confirmed + asesores visibles)
+  // Eventos en formato FullCalendar (pending/confirmed, o completed/cancelled si showClosed + asesores visibles)
   const calendarEvents = computed(() => {
     return store.visibleAppointments.map(apt => {
       const advisor = store.getAdvisorById(apt.advisorId)
+      const isCancelled = apt.status === 'cancelled'
+      const color = isCancelled ? '#94a3b8' : (advisor?.color ?? '#94a3b8')
       const startDate = new Date(apt.date)
       const endDate = new Date(startDate.getTime() + apt.duration * 60000)
       const pad = (n: number) => String(n).padStart(2, '0')
@@ -54,9 +56,10 @@ export function useAgenda() {
         title: apt.title,
         start: apt.date,
         end: endStr,
-        backgroundColor: advisor?.color ?? '#94a3b8',
-        borderColor: advisor?.color ?? '#94a3b8',
+        backgroundColor: color,
+        borderColor: color,
         textColor: '#ffffff',
+        classNames: isCancelled ? ['harbor-event-cancelled'] : [],
         extendedProps: { appointment: apt, advisor },
       }
     })
@@ -122,6 +125,7 @@ export function useAgenda() {
     appointmentsError: computed(() => store.appointmentsError),
     selectedAppointment: computed(() => store.selectedAppointment),
     visibleAdvisorIds: computed(() => store.visibleAdvisorIds),
+    showClosed: computed(() => store.showClosed),
     // Derived
     calendarEvents,
     weeklySummary,
@@ -130,6 +134,7 @@ export function useAgenda() {
     fetchAppointments: store.fetchAppointments,
     selectAppointment: store.selectAppointment,
     toggleAdvisorVisibility: store.toggleAdvisorVisibility,
+    toggleShowClosed: store.toggleShowClosed,
     createAppointment,
     getAdvisorById: store.getAdvisorById,
   }

@@ -15,6 +15,8 @@ export const useAgendaStore = defineStore('agenda', () => {
   const appointmentsError = ref<string | null>(null)
   const selectedAppointmentId = ref<string | null>(null)
   const visibleAdvisorIds = ref<Set<string>>(new Set())
+  // false: pendientes/confirmadas · true: completadas/canceladas
+  const showClosed = ref(false)
 
   // Computed
   const selectedAppointment = computed(() => {
@@ -25,7 +27,9 @@ export const useAgendaStore = defineStore('agenda', () => {
   const visibleAppointments = computed(() => {
     return appointments.value.filter(
       a => visibleAdvisorIds.value.has(a.advisorId)
-        && (a.status === 'pending' || a.status === 'confirmed')
+        && (showClosed.value
+          ? (a.status === 'completed' || a.status === 'cancelled')
+          : (a.status === 'pending' || a.status === 'confirmed'))
     )
   })
 
@@ -131,6 +135,11 @@ export const useAgendaStore = defineStore('agenda', () => {
     visibleAdvisorIds.value = ids
   }
 
+  function toggleShowClosed() {
+    showClosed.value = !showClosed.value
+    selectedAppointmentId.value = null
+  }
+
   function addAppointment(payload: CreateAppointmentPayload) {
     const newAppointment: Appointment = {
       ...payload,
@@ -155,6 +164,7 @@ export const useAgendaStore = defineStore('agenda', () => {
     appointmentsError,
     selectedAppointmentId,
     visibleAdvisorIds,
+    showClosed,
     // Computed
     selectedAppointment,
     visibleAppointments,
@@ -163,6 +173,7 @@ export const useAgendaStore = defineStore('agenda', () => {
     fetchAppointments,
     selectAppointment,
     toggleAdvisorVisibility,
+    toggleShowClosed,
     addAppointment,
     getAdvisorById,
   }

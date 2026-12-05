@@ -5,7 +5,7 @@ import interactionPlugin from '@fullcalendar/interaction'
 import esLocale from '@fullcalendar/core/locales/es'
 import type { EventClickArg } from '@fullcalendar/core'
 
-const { calendarEvents, selectAppointment } = useAgenda()
+const { calendarEvents, selectAppointment, showClosed, toggleShowClosed } = useAgenda()
 
 function handleEventClick(info: EventClickArg) {
   selectAppointment(info.event.id)
@@ -21,10 +21,16 @@ const calendarOptions = computed(() => ({
       buttonText: '2 Semanas',
     },
   },
+  customButtons: {
+    statusToggle: {
+      text: showClosed.value ? 'Ver pendientes' : 'Completadas / Canceladas',
+      click: toggleShowClosed,
+    },
+  },
   headerToolbar: {
     left: 'prev,next today',
     center: 'title',
-    right: 'twoWeeks,dayGridMonth',
+    right: 'statusToggle twoWeeks,dayGridMonth',
   },
   locale: esLocale,
   firstDay: 0,
@@ -153,6 +159,16 @@ const calendarOptions = computed(() => ({
 
 .harbor-calendar .fc-event-title {
   font-weight: 600;
+}
+
+/* Citas canceladas (vista completadas/canceladas) */
+.harbor-calendar .harbor-event-cancelled .fc-event-title {
+  text-decoration: line-through;
+}
+
+/* Boton de vista completadas/canceladas */
+.harbor-calendar .fc-statusToggle-button {
+  text-transform: none !important;
 }
 
 /* More events link */
