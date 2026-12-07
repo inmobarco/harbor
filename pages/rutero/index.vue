@@ -1,32 +1,50 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useNow } from '@vueuse/core'
-import { RefreshCw, Settings2 } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, RefreshCw, Settings2 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
 import { Label } from '~/components/ui/label'
 import type { ScheduleDay, ScheduledRoute } from '~/types/route'
 import type { WeekBoardRow } from '~/lib/routeWeek'
 import {
-  colombiaDate, currentWeekDates, dayProgress, formatShortDate, percent, sumProgress, weekProgress,
+  addDays, colombiaDate, currentMonday, dayProgress, formatShortDate, percent, sumProgress, weekDatesFrom,
+  weekProgress,
 } from '~/lib/routeWeek'
 
 definePageMeta({ layout: 'default' })
 
 const {
   weeks, failedAdvisorIds, weekLoadedAt, advisors, advisorsLoading,
-  assignmentsLoading, assignmentsError, fetchAssignments, getAdvisorById,
+  weekLoading, weekError, fetchWeek, getAdvisorById,
 } = useRoutes()
 
 // "Hoy" en Colombia se recalcula cada minuto: a medianoche las visitas
 // pendientes de ayer pasan a "no visitado" sin recargar
 const nowDate = useNow({ interval: 60_000 })
 const today = computed(() => colombiaDate(nowDate.value))
-const weekDates = computed(() => currentWeekDates(nowDate.value))
+const thisMonday = computed(() => currentMonday(nowDate.value))
+
+/** Lunes de la semana que se esta viendo; null = la actual. */
+const selectedMonday = ref<string | null>(null)
+const isCurrentWeek = computed(() => selectedMonday.value === null)
+const monday = computed(() => selectedMonday.value ?? thisMonday.value)
+const weekDates = computed(() => weekDatesFrom(monday.value))
+
+function showWeek(start: string | null) {
+  // La API no acepta semanas futuras: de ahi en adelante es la actual
+  selectedMonday.value = start && start < thisMonday.value ? start : null
+  fetchWeek(selectedMonday.value)
+}
+
+const goPrevious = () => showWeek(addDays(monday.value, -7))
+const goNext = () => showWeek(addDays(monday.value, 7))
+const goCurrent = () => showWeek(null)
+const refresh = () => fetchWeek(selectedMonday.value)
 
 const onlyWithRoutes = ref(true)
 
-onMounted(fetchAssignments)
+onMounted(() => fetchWeek(null))
 
 const allRows = computed<WeekBoardRow[]>(() =>
   advisors.value.map(advisor => {
@@ -60,6 +78,13 @@ const todayTotals = computed(() =>
   )
 )
 
+/** Semanas anteriores: en vez de los indicadores de hoy. */
+const routeCount = computed(() =>
+  Object.values(weeks.value).reduce((n, days) => n + days.reduce((m, d) => m + d.routes.length, 0), 0)
+)
+
+const advisorsWithRoutes = computed(() => allRows.value.filter(r => r.progress.total > 0).length)
+
 const advisorsToday = computed(() =>
   Object.values(weeks.value).filter(days =>
     days.some(d => d.date === today.value && d.routes.length)
@@ -74,7 +99,7 @@ const loadedAtLabel = computed(() =>
     : null
 )
 
-const loading = computed(() => assignmentsLoading.value || advisorsLoading.value)
+const loading = computed(() => weekLoading.value || advisorsLoading.value)
 const firstLoad = computed(() => loading.value && !weekLoadedAt.value)
 
 // Panel de detalle de una ruta
@@ -85,6 +110,9 @@ function openRoute(payload: { advisorId: string, day: ScheduleDay, route: Schedu
   selection.value = payload
   drawerOpen.value = true
 }
+
+// Otra semana: el panel abierto mostraria datos de la anterior
+watch(monday, () => { drawerOpen.value = false })
 
 const selectedAdvisor = computed(() =>
   selection.value ? getAdvisorById(selection.value.advisorId) ?? null : null
@@ -97,13 +125,51 @@ const selectedAdvisor = computed(() =>
     <div class="flex items-end justify-between gap-4">
       <div>
         <h1 class="text-2xl font-bold text-harbor-black">Rutero</h1>
-        <p class="text-sm text-harbor-black/50 mt-0.5">
-          Semana del {{ weekRange }}
-          <template v-if="loadedAtLabel"> · Actualizado {{ loadedAtLabel }}</template>
-        </p>
+        <div class="mt-1.5 flex items-center gap-2">
+          <div class="flex items-center rounded-lg border border-harbor-gray bg-harbor-pure-white">
+            <button
+              type="button"
+              class="grid h-8 w-8 place-items-center rounded-l-lg text-harbor-black/60 hover:bg-harbor-surface-gray"
+              aria-label="Semana anterior"
+              title="Semana anterior"
+              @click="goPrevious"
+            >
+              <ChevronLeft class="h-4 w-4" />
+            </button>
+            <span class="px-2 text-sm font-semibold text-harbor-black tabular-nums">
+              {{ weekRange }}
+            </span>
+            <button
+              type="button"
+              class="grid h-8 w-8 place-items-center rounded-r-lg text-harbor-black/60 hover:bg-harbor-surface-gray
+                     disabled:opacity-30 disabled:hover:bg-transparent"
+              aria-label="Semana siguiente"
+              title="Semana siguiente"
+              :disabled="isCurrentWeek"
+              @click="goNext"
+            >
+              <ChevronRight class="h-4 w-4" />
+            </button>
+          </div>
+          <span
+            v-if="isCurrentWeek"
+            class="rounded-full bg-harbor-blue/15 px-2 py-0.5 text-xs font-semibold text-harbor-blue-dark"
+          >
+            Semana actual
+          </span>
+          <button
+            v-else
+            type="button"
+            class="text-xs font-semibold text-harbor-blue-dark hover:underline"
+            @click="goCurrent"
+          >
+            Ir a la semana actual
+          </button>
+          <span v-if="loadedAtLabel" class="text-xs text-harbor-black/40">· Actualizado {{ loadedAtLabel }}</span>
+        </div>
       </div>
       <div class="flex items-center gap-2">
-        <Button variant="outline" size="sm" :disabled="loading" @click="fetchAssignments">
+        <Button variant="outline" size="sm" :disabled="loading" @click="refresh">
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
           Actualizar
         </Button>
@@ -126,16 +192,28 @@ const selectedAdvisor = computed(() =>
           Avance semana · {{ weekTotals.visited }}/{{ weekTotals.total }} conjuntos
         </p>
       </div>
-      <div class="rounded-xl border border-harbor-gray bg-harbor-pure-white px-4 py-3">
-        <p class="text-2xl font-bold tabular-nums text-harbor-black leading-tight">
-          {{ todayTotals.visited }}/{{ todayTotals.total }}
-        </p>
-        <p class="text-xs font-semibold text-harbor-black/60">Visitados hoy</p>
-      </div>
-      <div class="rounded-xl border border-harbor-gray bg-harbor-pure-white px-4 py-3">
-        <p class="text-2xl font-bold tabular-nums text-harbor-black leading-tight">{{ advisorsToday }}</p>
-        <p class="text-xs font-semibold text-harbor-black/60">Asesores en ruta hoy</p>
-      </div>
+      <template v-if="isCurrentWeek">
+        <div class="rounded-xl border border-harbor-gray bg-harbor-pure-white px-4 py-3">
+          <p class="text-2xl font-bold tabular-nums text-harbor-black leading-tight">
+            {{ todayTotals.visited }}/{{ todayTotals.total }}
+          </p>
+          <p class="text-xs font-semibold text-harbor-black/60">Visitados hoy</p>
+        </div>
+        <div class="rounded-xl border border-harbor-gray bg-harbor-pure-white px-4 py-3">
+          <p class="text-2xl font-bold tabular-nums text-harbor-black leading-tight">{{ advisorsToday }}</p>
+          <p class="text-xs font-semibold text-harbor-black/60">Asesores en ruta hoy</p>
+        </div>
+      </template>
+      <template v-else>
+        <div class="rounded-xl border border-harbor-gray bg-harbor-pure-white px-4 py-3">
+          <p class="text-2xl font-bold tabular-nums text-harbor-black leading-tight">{{ routeCount }}</p>
+          <p class="text-xs font-semibold text-harbor-black/60">Rutas en la semana</p>
+        </div>
+        <div class="rounded-xl border border-harbor-gray bg-harbor-pure-white px-4 py-3">
+          <p class="text-2xl font-bold tabular-nums text-harbor-black leading-tight">{{ advisorsWithRoutes }}</p>
+          <p class="text-xs font-semibold text-harbor-black/60">Asesores con rutas</p>
+        </div>
+      </template>
       <div class="rounded-xl border border-harbor-gray bg-harbor-pure-white px-4 py-3">
         <p
           class="text-2xl font-bold tabular-nums leading-tight"
@@ -143,11 +221,13 @@ const selectedAdvisor = computed(() =>
         >
           {{ weekTotals.missed }}
         </p>
-        <p class="text-xs font-semibold text-harbor-black/60">No visitados (dias pasados)</p>
+        <p class="text-xs font-semibold text-harbor-black/60">
+          {{ isCurrentWeek ? 'No visitados (dias pasados)' : 'No visitados' }}
+        </p>
       </div>
     </div>
 
-    <p v-if="assignmentsError" class="text-sm text-harbor-warning">{{ assignmentsError }}</p>
+    <p v-if="weekError" class="text-sm text-harbor-warning">{{ weekError }}</p>
 
     <!-- Filtro -->
     <div class="flex items-center justify-between">

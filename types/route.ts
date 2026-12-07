@@ -64,8 +64,12 @@ export interface RouteAssignment {
   routeId: number
   routeName: string
   advisorId: string
+  /** Nombre que manda la API; respaldo si el asesor no esta en la lista cargada. */
+  advisorName: string | null
   dayOfWeek: number
   priority: number
+  /** YYYY-MM-DD desde el que cuenta en el historial semanal. */
+  startDate: string | null
 }
 
 export interface CreateRoutePayload {
@@ -103,6 +107,11 @@ export interface ScheduledComplex {
   checkInId: number | null
   /** ISO 8601 en UTC; se muestra en hora Colombia. */
   visitedAt: string | null
+  /**
+   * false: el conjunto ya no esta en la ruta (o esta inactivo) y solo aparece
+   * porque tuvo visita esa semana. Llega con visitOrder null.
+   */
+  inRoute: boolean
 }
 
 export interface ScheduledRoute {
@@ -111,6 +120,11 @@ export interface ScheduledRoute {
   routeName: string
   notes: string | null
   priority: number
+  /**
+   * false: la asignacion ya termino o la ruta se elimino. Aparece porque
+   * estuvo vigente ese dia o porque tuvo visitas esa semana.
+   */
+  assignmentActive: boolean
   complexes: ScheduledComplex[]
 }
 

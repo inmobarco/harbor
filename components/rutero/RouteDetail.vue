@@ -45,17 +45,13 @@ const isInvisibleToAdvisors = computed(() =>
   props.route.complexes.length > 0 && props.route.complexCount === 0
 )
 
-/**
- * assignmentCount lo cuenta el backend sobre route_assignment. Las filas salen
- * del abanico por asesor, que oculta las rutas sin conjuntos activos y solo
- * cubre los asesores cargados. La diferencia se declara en vez de esconderse.
- */
-const unresolvedCount = computed(() =>
-  Math.max(0, props.route.assignmentCount - props.assignments.length)
-)
-
 function advisorOf(assignment: RouteAssignment): Advisor | undefined {
   return getAdvisorById(assignment.advisorId)
+}
+
+/** La lista trae asignaciones de cualquier usuario, no solo de los asesores cargados. */
+function advisorLabel(assignment: RouteAssignment): string {
+  return advisorOf(assignment)?.name ?? assignment.advisorName ?? `Asesor ${assignment.advisorId}`
 }
 
 </script>
@@ -167,13 +163,6 @@ function advisorOf(assignment: RouteAssignment): Advisor | undefined {
           </Button>
         </div>
 
-        <p v-if="unresolvedCount > 0" class="text-xs text-amber-700 mb-2">
-          El backend reporta {{ unresolvedCount }} asignacion(es) mas de las que se ven aqui.
-          {{ isInvisibleToAdvisors
-            ? 'La ruta no tiene conjuntos activos, asi que no aparece en la agenda de sus asesores.'
-            : 'Pertenecen a usuarios fuera de la lista de asesores cargada.' }}
-        </p>
-
         <p v-if="!byDay.length" class="text-sm text-harbor-black/50">
           Sin asesores asignados a esta ruta.
         </p>
@@ -192,7 +181,7 @@ function advisorOf(assignment: RouteAssignment): Advisor | undefined {
                   :style="{ backgroundColor: advisorOf(assignment)?.color ?? '#94a3b8' }"
                 />
                 <span class="text-sm text-harbor-black flex-1 truncate">
-                  {{ advisorOf(assignment)?.name ?? `Asesor ${assignment.advisorId}` }}
+                  {{ advisorLabel(assignment) }}
                 </span>
                 <span
                   v-if="group.items.length > 1"
@@ -206,7 +195,7 @@ function advisorOf(assignment: RouteAssignment): Advisor | undefined {
                   size="icon-sm"
                   class="text-harbor-error hover:text-harbor-error shrink-0"
                   :disabled="deletingAssignmentId === assignment.id"
-                  :aria-label="`Quitar asignacion de ${advisorOf(assignment)?.name ?? assignment.advisorId}`"
+                  :aria-label="`Quitar asignacion de ${advisorLabel(assignment)}`"
                   @click="emit('unassign', assignment.id)"
                 >
                   <Trash2 class="h-4 w-4" />

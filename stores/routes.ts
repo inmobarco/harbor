@@ -3,8 +3,8 @@ import { ref, computed } from 'vue'
 import { useAuthStore } from '~/stores/auth'
 import { useAgendaStore } from '~/stores/agenda'
 import {
-  flattenAdvisorWeek,
   normalizeAdvisorWeek,
+  normalizeAssignment,
   normalizeCheckIn,
   normalizeComplex,
   normalizeRouteDetail,
@@ -45,8 +45,14 @@ export const useRoutesStore = defineStore('routes', () => {
   const assignmentsLoading = ref(false)
   const assignmentsError = ref<string | null>(null)
 
-  /** Agenda de la semana actual por asesor (con check-ins), clave = advisorId. */
+  /** Agenda de la semana cargada por asesor (con check-ins), clave = advisorId. */
   const weeks = ref<Record<string, ScheduleDay[]>>({})
+  /** Lunes (YYYY-MM-DD) de la semana cargada en weeks; null = semana actual. */
+  const weekStart = ref<string | null>(null)
+  const weekLoading = ref(false)
+  const weekError = ref<string | null>(null)
+  /** Descarta respuestas de una semana que ya no es la pedida (clics rapidos). */
+  let weekRequestId = 0
   /** Asesores cuya agenda fallo en la ultima carga. */
   const failedAdvisorIds = ref<string[]>([])
   const weekLoadedAt = ref<Date | null>(null)
@@ -157,14 +163,68 @@ export const useRoutesStore = defineStore('routes', () => {
   }
 
   /**
-   * No hay endpoint que liste todas las asignaciones, asi que se reconstruyen
-   * consultando la agenda de cada asesor. La misma respuesta alimenta el
-   * tablero semanal (weeks) y la gestion (assignments aplanadas).
-   * allSettled: un asesor que falle no debe dejar la vista sin los demas.
+   * Agenda de una semana para todos los asesores (null = la actual), para el
+   * tablero. No hay agenda de todos en una sola llamada, asi que se consulta
+   * la de cada asesor. allSettled: uno que falle no deja la vista sin los demas.
    *
-   * Ojo: _get_advisor_routes hace INNER JOIN contra conjuntos activos, asi que
-   * una ruta sin conjuntos activos no aparece aqui aunque tenga asignaciones
-   * vivas. La diferencia contra assignment_count se muestra en el detalle.
+   * Respeta la vigencia (start_date / end_date): una asignacion creada hoy
+   * para un dia que ya paso no sale en esta semana. La gestion usa
+   * fetchAssignments, que no depende de la vigencia.
+   */
+  async function fetchWeek(start: string | null = null) {
+    const ctx = requestContext()
+    if (!ctx) {
+      weekError.value = 'No hay sesion activa'
+      return
+    }
+
+    const agendaStore = useAgendaStore()
+    if (!agendaStore.advisors.length) await agendaStore.fetchAdvisors()
+
+    const requestId = ++weekRequestId
+    weekStart.value = start
+    weekLoading.value = true
+    weekError.value = null
+    try {
+      const advisors = [...agendaStore.advisors]
+      const query = start ? { week_start: start } : undefined
+      const results = await Promise.allSettled(
+        advisors.map(async advisor => {
+          const data = await apiFetch<any>(
+            `${ctx.base}/staff/scheduling/advisors/${advisor.id}/routes`,
+            { query }
+          )
+          return { advisorId: advisor.id, days: normalizeAdvisorWeek(data) }
+        })
+      )
+      // Clics rapidos entre semanas: solo cuenta la ultima pedida
+      if (requestId !== weekRequestId) return
+
+      const nextWeeks: Record<string, ScheduleDay[]> = {}
+      const failed: string[] = []
+      results.forEach((result, index) => {
+        if (result.status === 'fulfilled') nextWeeks[result.value.advisorId] = result.value.days
+        else failed.push(advisors[index].id)
+      })
+
+      weeks.value = nextWeeks
+      failedAdvisorIds.value = failed
+      weekLoadedAt.value = new Date()
+      weekError.value = failed.length
+        ? `No se pudieron cargar las rutas de ${failed.length} asesor(es)`
+        : null
+    } catch (err: any) {
+      if (requestId !== weekRequestId) return
+      console.error('Error cargando la semana:', err)
+      weekError.value = errorMessage(err, 'Error al cargar las rutas de la semana')
+    } finally {
+      if (requestId === weekRequestId) weekLoading.value = false
+    }
+  }
+
+  /**
+   * Asignaciones activas de todos los asesores, sin importar la vigencia: es
+   * el mismo conjunto contra el que la API responde 409 por duplicado.
    */
   async function fetchAssignments() {
     const ctx = requestContext()
@@ -173,41 +233,11 @@ export const useRoutesStore = defineStore('routes', () => {
       return
     }
 
-    const agendaStore = useAgendaStore()
-    if (!agendaStore.advisors.length) await agendaStore.fetchAdvisors()
-
     assignmentsLoading.value = true
     assignmentsError.value = null
     try {
-      const advisors = [...agendaStore.advisors]
-      const results = await Promise.allSettled(
-        advisors.map(async advisor => {
-          const data = await apiFetch<any>(
-            `${ctx.base}/staff/scheduling/advisors/${advisor.id}/routes`
-          )
-          return { advisorId: advisor.id, days: normalizeAdvisorWeek(data) }
-        })
-      )
-
-      const collected: RouteAssignment[] = []
-      const nextWeeks: Record<string, ScheduleDay[]> = {}
-      const failed: string[] = []
-      results.forEach((result, index) => {
-        if (result.status === 'fulfilled') {
-          nextWeeks[result.value.advisorId] = result.value.days
-          collected.push(...flattenAdvisorWeek(result.value.days, result.value.advisorId))
-        } else {
-          failed.push(advisors[index].id)
-        }
-      })
-
-      assignments.value = collected
-      weeks.value = nextWeeks
-      failedAdvisorIds.value = failed
-      weekLoadedAt.value = new Date()
-      assignmentsError.value = failed.length
-        ? `No se pudieron cargar las asignaciones de ${failed.length} asesor(es)`
-        : null
+      const data = await apiFetch<any[]>(`${ctx.base}/staff/scheduling/route-assignments`)
+      assignments.value = data.map(normalizeAssignment)
     } catch (err: any) {
       console.error('Error cargando asignaciones:', err)
       assignmentsError.value = errorMessage(err, 'Error al cargar las asignaciones')
@@ -314,17 +344,7 @@ export const useRoutesStore = defineStore('routes', () => {
       },
     })
 
-    assignments.value = [
-      ...assignments.value,
-      {
-        id: Number(data.id),
-        routeId: Number(data.route_id),
-        routeName: data.route_name,
-        advisorId: String(data.advisor_id),
-        dayOfWeek: Number(data.day_of_week),
-        priority: Number(data.priority),
-      },
-    ]
+    assignments.value = [...assignments.value, normalizeAssignment(data)]
     await fetchRoutes()
   }
 
@@ -356,6 +376,9 @@ export const useRoutesStore = defineStore('routes', () => {
     assignmentsLoading,
     assignmentsError,
     weeks,
+    weekStart,
+    weekLoading,
+    weekError,
     failedAdvisorIds,
     weekLoadedAt,
     // Computed
@@ -368,6 +391,7 @@ export const useRoutesStore = defineStore('routes', () => {
     selectRoute,
     fetchComplexes,
     fetchAssignments,
+    fetchWeek,
     fetchCheckIn,
     createRoute,
     updateRoute,

@@ -66,6 +66,7 @@ function normalizeScheduledComplex(raw: any): ScheduledComplex {
     visitOrder: toNumberOrNull(raw.visit_order),
     checkInId: toNumberOrNull(raw.check_in_id),
     visitedAt: raw.visited_at ?? null,
+    inRoute: raw.in_route !== false,
   }
 }
 
@@ -76,6 +77,7 @@ function normalizeScheduledRoute(raw: any): ScheduledRoute {
     routeName: raw.route_name,
     notes: raw.notes ?? null,
     priority: Number(raw.priority ?? 0),
+    assignmentActive: raw.assignment_active !== false,
     complexes: (raw.complexes ?? []).map(normalizeScheduledComplex),
   }
 }
@@ -93,22 +95,21 @@ export function normalizeAdvisorWeek(payload: any): ScheduleDay[] {
   }))
 }
 
-/** Aplana la agenda a una fila por asignacion, que es como la gestion las muestra. */
-export function flattenAdvisorWeek(days: ScheduleDay[], advisorId: string): RouteAssignment[] {
-  const out: RouteAssignment[] = []
-  for (const day of days) {
-    for (const route of day.routes) {
-      out.push({
-        id: route.assignmentId,
-        routeId: route.routeId,
-        routeName: route.routeName,
-        advisorId,
-        dayOfWeek: day.dayOfWeek,
-        priority: route.priority,
-      })
-    }
+/**
+ * Fila de GET /staff/scheduling/route-assignments (solo activas, sin importar
+ * la vigencia) o de la respuesta del POST.
+ */
+export function normalizeAssignment(raw: any): RouteAssignment {
+  return {
+    id: Number(raw.id),
+    routeId: Number(raw.route_id),
+    routeName: raw.route_name,
+    advisorId: String(raw.advisor_id),
+    advisorName: raw.advisor_name?.trim() || null,
+    dayOfWeek: Number(raw.day_of_week),
+    priority: Number(raw.priority ?? 0),
+    startDate: raw.start_date ?? null,
   }
-  return out
 }
 
 export function normalizeCheckIn(raw: any): CheckInDetail {

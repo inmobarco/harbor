@@ -93,6 +93,14 @@ const STATUS_META: Record<VisitStatus, { label: string, icon: any, classes: stri
             </div>
 
             <p v-if="route.notes" class="text-sm text-harbor-black/70 whitespace-pre-line">{{ route.notes }}</p>
+
+            <p
+              v-if="!route.assignmentActive"
+              class="rounded-lg bg-harbor-surface-gray px-3 py-2 text-xs text-harbor-black/70"
+            >
+              Esta asignacion ya termino o la ruta se elimino. Se muestra porque estaba vigente ese dia
+              o porque tuvo visitas.
+            </p>
           </div>
 
           <div v-if="viewing?.checkInId != null" class="flex-1 overflow-y-auto p-5">
@@ -122,10 +130,13 @@ const STATUS_META: Record<VisitStatus, { label: string, icon: any, classes: stri
                     class="w-6 h-6 shrink-0 rounded-full text-xs font-mono font-bold flex items-center justify-center
                            bg-harbor-blue/15 text-harbor-blue-dark"
                   >
-                    {{ item.complex.visitOrder ?? index + 1 }}
+                    {{ item.complex.inRoute ? (item.complex.visitOrder ?? index + 1) : '–' }}
                   </span>
                   <div class="min-w-0 flex-1">
                     <p class="text-sm text-harbor-black truncate">{{ item.complex.name }}</p>
+                    <p v-if="!item.complex.inRoute" class="text-[11px] font-semibold text-amber-700">
+                      Ya no esta en la ruta
+                    </p>
                     <p v-if="item.complex.address" class="text-xs text-harbor-black/45 truncate">
                       {{ item.complex.address }}
                     </p>

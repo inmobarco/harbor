@@ -36,18 +36,29 @@ export function isoDayOfWeek(ymd: string): number {
   return new Date(parseYmd(ymd)).getUTCDay() || 7
 }
 
+/** Suma dias a una fecha YYYY-MM-DD. */
+export function addDays(ymd: string, days: number): string {
+  return formatYmd(parseYmd(ymd) + days * DAY_MS)
+}
+
 /**
- * Fechas de lunes a sabado de la semana actual en Colombia. El domingo cuenta
- * como el cierre de la semana que empezo el lunes anterior.
+ * Lunes (YYYY-MM-DD) de la semana actual en Colombia. El domingo cuenta como
+ * el cierre de la semana que empezo el lunes anterior, igual que la API.
  */
-export function currentWeekDates(now: Date | number): Record<number, string> {
+export function currentMonday(now: Date | number): string {
   const today = colombiaDate(now)
-  const monday = parseYmd(today) - (isoDayOfWeek(today) - 1) * DAY_MS
+  return addDays(today, -(isoDayOfWeek(today) - 1))
+}
+
+/** Fechas de lunes a sabado de la semana que empieza en `monday`. */
+export function weekDatesFrom(monday: string): Record<number, string> {
   const out: Record<number, string> = {}
-  for (const day of DAYS_OF_WEEK) {
-    out[day.value] = formatYmd(monday + (day.value - 1) * DAY_MS)
-  }
+  for (const day of DAYS_OF_WEEK) out[day.value] = addDays(monday, day.value - 1)
   return out
+}
+
+export function currentWeekDates(now: Date | number): Record<number, string> {
+  return weekDatesFrom(currentMonday(now))
 }
 
 /**

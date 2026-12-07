@@ -105,7 +105,7 @@ const BAR_CLASSES = {
             {{ row.progress.visited }}/{{ row.progress.total }}
           </span>
         </div>
-        <p v-else class="text-xs text-harbor-black/40">Sin rutas esta semana</p>
+        <p v-else class="text-xs text-harbor-black/40">Sin rutas en la semana</p>
       </div>
 
       <div
@@ -120,8 +120,10 @@ const BAR_CLASSES = {
           type="button"
           class="w-full rounded-lg border px-2.5 py-1.5 text-left transition-colors hover:border-harbor-blue-dark
                  focus:outline-none focus-visible:ring-2 focus-visible:ring-harbor-blue"
-          :class="CHIP_CLASSES[chip.tone]"
-          :title="`${chip.route.routeName} · ver conjuntos`"
+          :class="[CHIP_CLASSES[chip.tone], chip.route.assignmentActive ? '' : 'border-dashed']"
+          :title="chip.route.assignmentActive
+            ? `${chip.route.routeName} · ver conjuntos`
+            : `${chip.route.routeName} · asignacion ya terminada`"
           @click="emit('select', { advisorId: row.advisor.id, day: cell.day!, route: chip.route })"
         >
           <div class="flex items-baseline justify-between gap-2">
@@ -140,13 +142,16 @@ const BAR_CLASSES = {
           <p v-if="chip.progress.missed" class="mt-0.5 text-[11px] font-semibold text-harbor-error">
             {{ chip.progress.missed }} sin visitar
           </p>
+          <p v-if="!chip.route.assignmentActive" class="mt-0.5 text-[11px] text-harbor-black/45">
+            Asignacion terminada
+          </p>
         </button>
         <span v-if="!cell.chips.length" class="m-auto text-xs text-harbor-black/20">—</span>
       </div>
     </div>
 
     <p v-if="!rows.length" class="px-4 py-10 text-center text-sm text-harbor-black/50">
-      Ningun asesor tiene rutas asignadas esta semana.
+      Ningun asesor tiene rutas en esta semana.
     </p>
   </div>
 </template>

@@ -15,12 +15,16 @@ export function useRoutes() {
     return !!role && ROUTE_MANAGE_ROLES.includes(role)
   })
 
-  /** Carga inicial de la vista: rutas, conjuntos y asignaciones en paralelo. */
+  /**
+   * Carga inicial de la gestion: rutas, conjuntos, asignaciones y asesores
+   * (para el selector de asignar y los colores) en paralelo.
+   */
   async function loadAll() {
     await Promise.all([
       store.fetchRoutes(),
       store.fetchComplexes(),
       store.fetchAssignments(),
+      agendaStore.advisors.length ? null : agendaStore.fetchAdvisors(),
     ])
   }
 
@@ -40,6 +44,9 @@ export function useRoutes() {
     assignmentsLoading: computed(() => store.assignmentsLoading),
     assignmentsError: computed(() => store.assignmentsError),
     weeks: computed(() => store.weeks),
+    weekStart: computed(() => store.weekStart),
+    weekLoading: computed(() => store.weekLoading),
+    weekError: computed(() => store.weekError),
     failedAdvisorIds: computed(() => store.failedAdvisorIds),
     weekLoadedAt: computed(() => store.weekLoadedAt),
     advisors: computed(() => agendaStore.advisors),
@@ -51,6 +58,7 @@ export function useRoutes() {
     loadAll,
     fetchRoutes: store.fetchRoutes,
     fetchAssignments: store.fetchAssignments,
+    fetchWeek: store.fetchWeek,
     fetchCheckIn: store.fetchCheckIn,
     selectRoute: store.selectRoute,
     assignmentsFor: store.assignmentsFor,
