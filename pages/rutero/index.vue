@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useNow } from '@vueuse/core'
-import { ChevronLeft, ChevronRight, RefreshCw, Settings2 } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, FileSpreadsheet, RefreshCw, Settings2 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
 import { Label } from '~/components/ui/label'
@@ -43,6 +43,9 @@ const goCurrent = () => showWeek(null)
 const refresh = () => fetchWeek(selectedMonday.value)
 
 const onlyWithRoutes = ref(true)
+
+const { loading: reportLoading, error: reportError, downloadReport } = useRouteReport()
+const generateReport = () => downloadReport(monday.value, today.value)
 
 onMounted(() => fetchWeek(null))
 
@@ -169,6 +172,17 @@ const selectedAdvisor = computed(() =>
         </div>
       </div>
       <div class="flex items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="loading || reportLoading"
+          :class="reportError ? 'border-harbor-warning/60 text-amber-700' : ''"
+          title="Excel de la semana en vista: resumen por asesor, grilla por dia y detalle de cada conjunto con su check-in"
+          @click="generateReport"
+        >
+          <FileSpreadsheet class="h-4 w-4" />
+          {{ reportLoading ? 'Generando...' : reportError ? 'Error, reintentar' : 'Informe de la semana' }}
+        </Button>
         <Button variant="outline" size="sm" :disabled="loading" @click="refresh">
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
           Actualizar
