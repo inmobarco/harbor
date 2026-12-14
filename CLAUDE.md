@@ -37,9 +37,10 @@ Los colores están en `tailwind.config.ts` como `harbor-white`, `harbor-gray`, `
 
 ### API Propia (VPS + PostgreSQL)
 - **URL base:** env `NUXT_PUBLIC_API_BASE_URL`
-- **Qué trae:** Citas de asesores, métricas de desempeño, autenticación
-- **Composables:** `useAgenda.ts`, `useAuth.ts`
-- **Stores:** `stores/agenda.ts`, `stores/auth.ts`
+- **Qué trae:** Citas de asesores, métricas de desempeño, autenticación, inventarios de inspección
+- **Composables:** `useAgenda.ts`, `useAuth.ts`, `useInspections.ts`
+- **Stores:** `stores/agenda.ts`, `stores/auth.ts`, `stores/inspections.ts`
+- **Inventarios:** `GET /staff/inspections` y `/staff/inspections/{id}`, solo lectura (admin/manager, `INSPECTION_ROLES`). La API envía `item_slug` sin nombre: los nombres están en `lib/inspectionChecklist.ts`, copia de `inmobarco_app/lib/core/constants/inspection_checklist.dart` (actualizarla si la app cambia el catálogo). Las URL de las fotos vencen a los 15 min: se vuelve a pedir el detalle, no se guardan.
 
 ### Nuby API v2 (contratos, facturas, contabilidad)
 - **Docs:** https://docs.nuby.ai/books/api-nuby-v2
@@ -58,6 +59,7 @@ Los colores están en `tailwind.config.ts` como `harbor-white`, `harbor-gray`, `
 3. **Propiedades** (`pages/propiedades.vue`) — Lista/grid desde Wasi. Filtros. Sin ficha individual aún.
 4. **Agenda** (`pages/agenda.vue`) — FullCalendar con citas. Modal para crear → webhook n8n.
 5. **Nuby › Contratos** (`pages/nuby/contratos.vue`) — Contratos activos desde Nuby. Solo admin/manager.
+6. **Inventarios de inspección** (`pages/inventarios.vue`) — Listado paginado en servidor y panel con secciones, elementos, fotos e historial. Solo lectura. Solo admin/manager.
 
 ## Secciones v2 (no implementar aún)
 - CRM Pipeline (requiere mapear Wasi CRM primero)

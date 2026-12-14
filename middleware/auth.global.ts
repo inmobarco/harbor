@@ -1,12 +1,14 @@
 import { ROUTE_MANAGE_ROLES } from '~/types/route'
 import { MAINTENANCE_VIEW_ROLES } from '~/types/maintenance'
 import { NUBY_ROLES } from '~/types/nuby'
+import { INSPECTION_ROLES } from '~/types/inspection'
 
 /** Rutas que exigen un rol especifico ademas de la sesion. */
 const ROLE_RESTRICTED: Record<string, readonly string[]> = {
   '/rutero': ROUTE_MANAGE_ROLES,
   '/rutero/gestionar': ROUTE_MANAGE_ROLES,
   '/mantenimiento': MAINTENANCE_VIEW_ROLES,
+  '/inventarios': INSPECTION_ROLES,
 }
 
 /** Secciones completas restringidas: el prefijo cubre todas sus subrutas. */
