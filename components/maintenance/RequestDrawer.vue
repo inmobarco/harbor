@@ -79,7 +79,7 @@ watch(() => [open.value, props.request?.id] as const, ([isOpen, id], previous) =
 
 // ─── Edicion ────────────────────────────────────────────────────────────────
 const final = computed(() => !!props.request && isFinal(props.request))
-type EditField = 'priority' | 'assignee' | 'review' | 'party'
+type EditField = 'priority' | 'assignee' | 'review' | 'party' | 'estimated_cost' | 'final_cost'
 const saving = ref<EditField | null>(null)
 const editError = ref<string | null>(null)
 
@@ -154,6 +154,10 @@ function setReview(payload: { needsReview: boolean; reason: string | null }) {
     needs_review: payload.needsReview,
     ...(payload.needsReview ? { review_reason: payload.reason } : {}),
   })
+}
+
+function setCost(field: 'estimated_cost' | 'final_cost', value: number | null) {
+  applyChange(field, { [field]: value })
 }
 
 function onNoteAdded(event: MaintenanceEvent) {
@@ -348,8 +352,10 @@ const steps = computed(() => {
               :editable="!final"
               :review-saving="saving === 'review'"
               :party-saving="saving === 'party'"
+              :cost-saving="saving === 'estimated_cost' || saving === 'final_cost' ? saving : null"
               @set-review="setReview"
               @set-responsible-party="setResponsibleParty"
+              @set-cost="setCost"
               @select="id => emit('select', id)"
             />
             <MaintenanceRequestTimeline

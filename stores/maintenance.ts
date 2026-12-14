@@ -251,6 +251,7 @@ export const useMaintenanceStore = defineStore('maintenance', () => {
       reporterDocument, reporterEmail, categoryId, subcategoryId, description,
       availableDays, timeSlot, availabilityNotes, archivePrefix, consentAccepted,
       consentPolicyVersion, consentAcceptedAt, consentIp, consentUserAgent, rawPayload,
+      createdByUserId, createdByUserName,
       ...row
     } = d
     return row

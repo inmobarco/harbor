@@ -66,7 +66,14 @@ const AGE_CLASSES = {
     @dragend="emit('dragend')"
   >
     <div class="flex items-center justify-between gap-2">
-      <span class="font-mono text-[11px] font-semibold text-harbor-black/50">{{ request.ticket }}</span>
+      <span class="flex items-center gap-1.5">
+        <span class="font-mono text-[11px] font-semibold text-harbor-black/50">{{ request.ticket }}</span>
+        <span
+          v-if="request.source === 'harbor'"
+          class="rounded bg-harbor-blue/10 px-1.5 text-[10px] font-bold text-harbor-blue-dark"
+          title="Creada por la oficina en Harbor"
+        >Harbor</span>
+      </span>
       <MaintenancePriorityPill :priority="request.priority" />
     </div>
 

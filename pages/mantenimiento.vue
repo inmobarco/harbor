@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useNow } from '@vueuse/core'
-import { ArrowRight, Columns3, FileSpreadsheet, List, RefreshCw } from 'lucide-vue-next'
+import { ArrowRight, Columns3, FileSpreadsheet, List, Plus, RefreshCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { matchesAssignees, matchesFilters } from '~/lib/maintenanceView'
 import type { MaintenanceStatus, QuickFilterKey } from '~/types/maintenance'
@@ -83,6 +83,16 @@ function select(requestId: number) {
 
 watch(drawerOpen, (isOpen) => { if (!isOpen) selectedId.value = null })
 
+// ─── Nueva solicitud ────────────────────────────────────────────────────────
+const createOpen = ref(false)
+
+/** Abre un ticket recien creado. El tablero puede no haberlo recargado aun. */
+async function openCreated(requestId: number) {
+  createOpen.value = false
+  if (!findRequest(requestId)) await fetchOpen()
+  if (findRequest(requestId)) select(requestId)
+}
+
 // ─── Mover tarjetas entre columnas ──────────────────────────────────────────
 const moveDialogOpen = ref(false)
 const moveRequestId = ref<number | null>(null)
@@ -129,7 +139,7 @@ async function refresh() {
       <div>
         <h1 class="text-2xl font-bold text-harbor-black">Mantenimiento</h1>
         <p class="text-sm text-harbor-black/50 mt-0.5">
-          Solicitudes reportadas por propietarios y arrendatarios.
+          Solicitudes reportadas por propietarios y arrendatarios, desde la web o creadas aqui.
         </p>
       </div>
       <div class="flex items-center gap-2">
@@ -162,6 +172,10 @@ async function refresh() {
         <Button variant="outline" size="sm" :disabled="refreshing || openLoading" @click="refresh">
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': refreshing || openLoading }" />
           Actualizar
+        </Button>
+        <Button size="sm" @click="createOpen = true">
+          <Plus class="h-4 w-4" />
+          Nueva solicitud
         </Button>
       </div>
     </div>
@@ -233,6 +247,11 @@ async function refresh() {
       :request="selectedRequest"
       :now="now"
       @select="select"
+    />
+
+    <MaintenanceCreateRequestDrawer
+      v-model:open="createOpen"
+      @open-request="openCreated"
     />
   </div>
 </template>

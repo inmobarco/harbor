@@ -25,11 +25,13 @@ const props = defineProps<{
   editable?: boolean
   reviewSaving?: boolean
   partySaving?: boolean
+  costSaving?: 'estimated_cost' | 'final_cost' | null
 }>()
 
 const emit = defineEmits<{
   setReview: [payload: { needsReview: boolean; reason: string | null }]
   setResponsibleParty: [value: ResponsibleParty | null]
+  setCost: [field: 'estimated_cost' | 'final_cost', value: number | null]
   select: [requestId: number]
 }>()
 
@@ -339,6 +341,26 @@ const SLA_TEXT = {
     </section>
 
     <section>
+      <h5 class="mb-2 text-[11px] font-bold uppercase tracking-wide text-harbor-black/40">Costos</h5>
+      <dl class="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm">
+        <MaintenanceCostField
+          label="Costo estimado"
+          :value="request.estimatedCost"
+          :editable="editable"
+          :saving="costSaving === 'estimated_cost'"
+          @save="v => emit('setCost', 'estimated_cost', v)"
+        />
+        <MaintenanceCostField
+          label="Costo final"
+          :value="request.finalCost"
+          :editable="editable"
+          :saving="costSaving === 'final_cost'"
+          @save="v => emit('setCost', 'final_cost', v)"
+        />
+      </dl>
+    </section>
+
+    <section>
       <h5 class="mb-2 text-[11px] font-bold uppercase tracking-wide text-harbor-black/40">
         Adjuntos<template v-if="r.attachmentCount"> ({{ r.attachmentCount }})</template>
       </h5>
@@ -385,7 +407,25 @@ const SLA_TEXT = {
 
     <section v-if="detail">
       <h5 class="mb-2 text-[11px] font-bold uppercase tracking-wide text-harbor-black/40">Consentimiento y origen</h5>
-      <dl class="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm">
+      <dl v-if="detail.source === 'harbor'" class="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm">
+        <div>
+          <dt class="text-xs font-semibold text-harbor-black/50">Origen</dt>
+          <dd class="font-semibold text-harbor-black">Creada en Harbor</dd>
+        </div>
+        <div>
+          <dt class="text-xs font-semibold text-harbor-black/50">Creada por</dt>
+          <dd class="font-semibold text-harbor-black">{{ detail.createdByUserName || '—' }}</dd>
+        </div>
+        <p class="col-span-2 text-xs text-harbor-black/50">
+          La registro la oficina: no tiene aceptacion de datos del formulario web.
+        </p>
+      </dl>
+      <dl v-else class="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm">
+        <div>
+          <dt class="text-xs font-semibold text-harbor-black/50">Origen</dt>
+          <dd class="font-semibold text-harbor-black">Formulario web</dd>
+        </div>
+        <div />
         <div>
           <dt class="text-xs font-semibold text-harbor-black/50">Tratamiento de datos</dt>
           <dd class="font-semibold" :class="detail.consentAccepted ? 'text-emerald-700' : 'text-harbor-error'">

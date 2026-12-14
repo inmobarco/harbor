@@ -164,6 +164,15 @@ export function humanize(value: string | null): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
+const copFormat = new Intl.NumberFormat('es-CO', {
+  style: 'currency', currency: 'COP', maximumFractionDigits: 0, minimumFractionDigits: 0,
+})
+
+/** Pesos enteros: 160000 → "$ 160.000". */
+export function formatCop(value: number | null): string {
+  return value === null ? '—' : copFormat.format(value)
+}
+
 const dateFormat = new Intl.DateTimeFormat('es-CO', {
   day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
 })
@@ -231,6 +240,8 @@ const FIELD_LABELS: Record<string, string> = {
   responsible_party: 'A cargo de',
   needs_review: 'Marca de revision',
   review_reason: 'Motivo de revision',
+  estimated_cost: 'Costo estimado',
+  final_cost: 'Costo final',
 }
 
 function fieldValue(field: string, value: unknown): string {
@@ -238,6 +249,9 @@ function fieldValue(field: string, value: unknown): string {
   if (typeof value === 'boolean') return value ? 'Si' : 'No'
   if (field === 'priority') return priorityLabel(String(value))
   if (field === 'responsible_party') return responsiblePartyLabel(String(value))
+  if ((field === 'estimated_cost' || field === 'final_cost') && Number.isFinite(Number(value))) {
+    return formatCop(Number(value))
+  }
   return String(value)
 }
 

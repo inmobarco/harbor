@@ -1,10 +1,14 @@
 import type {
   MaintenanceAttachment,
+  MaintenanceCategory,
+  MaintenanceCreateResult,
+  MaintenanceCreatedTicket,
   MaintenanceEvent,
   MaintenanceFilters,
   MaintenanceRequest,
   MaintenanceRequestDetail,
   MaintenanceStaff,
+  MaintenanceUploadSignature,
 } from '~/types/maintenance'
 
 /**
@@ -55,7 +59,17 @@ export function normalizeMaintenanceRequest(raw: any): MaintenanceRequest {
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
     isActive: raw.is_active !== false,
+    source: raw.source === 'harbor' ? 'harbor' : 'web',
+    estimatedCost: money(raw.estimated_cost),
+    finalCost: money(raw.final_cost),
   }
+}
+
+/** Pesos enteros. Tolera que llegue como texto ("160000" o "160000.00"). */
+function money(value: any): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? Math.round(n) : null
 }
 
 /** available_days puede llegar como arreglo (text[]) o como texto separado por comas. */
@@ -98,6 +112,8 @@ export function normalizeMaintenanceRequestDetail(raw: any): MaintenanceRequestD
     consentIp: str(raw.consent_ip),
     consentUserAgent: str(raw.consent_user_agent),
     rawPayload: jsonValue(raw.raw_payload),
+    createdByUserId: raw.created_by_user_id != null ? Number(raw.created_by_user_id) : null,
+    createdByUserName: str(raw.created_by_user_name),
   }
 }
 
@@ -168,5 +184,51 @@ export function normalizeMaintenanceStaff(raw: any): MaintenanceStaff {
     id: Number(raw.id),
     name: [raw.first_name, raw.last_name].filter(Boolean).join(' ').trim() || raw.username || `Usuario ${raw.id}`,
     color: str(raw.color),
+  }
+}
+
+export function normalizeMaintenanceCategory(raw: any): MaintenanceCategory {
+  return {
+    code: String(raw.code),
+    label: String(raw.label ?? raw.code),
+    subcategories: (Array.isArray(raw.subcategories) ? raw.subcategories : []).map((sc: any) => ({
+      code: String(sc.code),
+      label: String(sc.label ?? sc.code),
+      defaultPriority: str(sc.default_priority),
+      showEmergencyNotice: sc.show_emergency_notice === true,
+    })),
+  }
+}
+
+export function normalizeUploadSignature(raw: any): MaintenanceUploadSignature {
+  return {
+    key: String(raw.key),
+    method: String(raw.method ?? 'PUT'),
+    url: String(raw.url),
+    headers: raw.headers && typeof raw.headers === 'object' ? raw.headers : {},
+    expiresAt: raw.expires_at,
+  }
+}
+
+function normalizeCreatedTicket(raw: any): MaintenanceCreatedTicket {
+  return {
+    requestId: Number(raw.request_id),
+    ticket: String(raw.ticket ?? ''),
+    issueIndex: Number(raw.issue_index ?? 0),
+    status: String(raw.status ?? ''),
+    priority: String(raw.priority ?? ''),
+    needsReview: raw.needs_review === true,
+    reviewReason: str(raw.review_reason),
+    estimatedCost: money(raw.estimated_cost),
+  }
+}
+
+export function normalizeCreateResult(raw: any): MaintenanceCreateResult {
+  return {
+    submissionId: String(raw.submission_id ?? ''),
+    created: raw.created !== false,
+    tickets: (Array.isArray(raw.tickets) ? raw.tickets : [])
+      .map(normalizeCreatedTicket)
+      .sort((a: MaintenanceCreatedTicket, b: MaintenanceCreatedTicket) => a.issueIndex - b.issueIndex),
   }
 }

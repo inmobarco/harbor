@@ -41,6 +41,7 @@ Los colores están en `tailwind.config.ts` como `harbor-white`, `harbor-gray`, `
 - **Composables:** `useAgenda.ts`, `useAuth.ts`, `useInspections.ts`
 - **Stores:** `stores/agenda.ts`, `stores/auth.ts`, `stores/inspections.ts`
 - **Inventarios:** `GET /staff/inspections` y `/staff/inspections/{id}`, solo lectura (admin/manager, `INSPECTION_ROLES`). La API envía `item_slug` sin nombre: los nombres están en `lib/inspectionChecklist.ts`, copia de `inmobarco_app/lib/core/constants/inspection_checklist.dart` (actualizarla si la app cambia el catálogo). Las URL de las fotos vencen a los 15 min: se vuelve a pedir el detalle, no se guardan.
+- **Mantenimiento › Nueva solicitud** (`components/maintenance/CreateRequestDrawer.vue`, `useMaintenanceCreate.ts`, `lib/maintenanceCreate.ts`): `GET /staff/maintenance/categories`, `POST /staff/maintenance/upload-url` y `POST /staff/maintenance/requests` (admin/manager). Los archivos suben del navegador directo a R2 (PUT con las cabeceras firmadas): el bucket `inmobarco-maintenance` debe tener el dominio de Harbor (y el puerto local) en su regla CORS. El `submission_id` se conserva hasta crear o descartar: reintentar tras un 502 o caida de red con el mismo id no duplica. Cada daño es un ticket. Costos en pesos enteros (`estimated_cost`, `final_cost`), editables por PATCH desde el panel.
 
 ### Nuby API v2 (contratos, facturas, contabilidad)
 - **Docs:** https://docs.nuby.ai/books/api-nuby-v2

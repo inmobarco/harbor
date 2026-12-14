@@ -99,7 +99,14 @@ export interface MaintenanceRequest {
   createdAt: string
   updatedAt: string
   isActive: boolean
+  /** web = formulario publico; harbor = creada por la oficina. */
+  source: MaintenanceSource
+  /** Pesos colombianos enteros. null = sin definir. */
+  estimatedCost: number | null
+  finalCost: number | null
 }
+
+export type MaintenanceSource = 'web' | 'harbor'
 
 /** Estados en curso: el tablero los carga todos de una vez. */
 export const OPEN_STATUSES: MaintenanceStatus[] = [
@@ -241,6 +248,9 @@ export interface MaintenanceRequestDetail extends MaintenanceRequest {
   consentUserAgent: string | null
   /** Payload original del formulario, tal como llego. */
   rawPayload: unknown
+  /** Quien la creo en Harbor. null en las de la web. */
+  createdByUserId: number | null
+  createdByUserName: string | null
 }
 
 /** Evento de GET /staff/maintenance/requests/{id}/events. */
@@ -273,6 +283,124 @@ export interface MaintenanceRequestUpdate {
   responsible_party?: ResponsibleParty | null
   needs_review?: boolean
   review_reason?: string | null
+  /** Pesos enteros, 0 o mas. null borra el valor. */
+  estimated_cost?: number | null
+  final_cost?: number | null
   /** Obligatoria al cancelar. */
   note?: string
+}
+
+// ─── Creacion desde Harbor ──────────────────────────────────────────────────
+// Codigos del formulario de la web: la API envia a n8n el codigo y su etiqueta.
+
+export const MAINTENANCE_CITIES = [
+  { value: 'sabaneta', label: 'Sabaneta' },
+  { value: 'la-estrella', label: 'La Estrella' },
+  { value: 'medellin', label: 'Medellín' },
+  { value: 'itagui', label: 'Itagüí' },
+  { value: 'envigado', label: 'Envigado' },
+  { value: 'bello', label: 'Bello' },
+  { value: 'otro', label: 'Otro municipio' },
+] as const
+
+export const AVAILABLE_DAYS = [
+  { value: 'lun', label: 'Lunes' },
+  { value: 'mar', label: 'Martes' },
+  { value: 'mie', label: 'Miércoles' },
+  { value: 'jue', label: 'Jueves' },
+  { value: 'vie', label: 'Viernes' },
+  { value: 'sab', label: 'Sábado' },
+] as const
+
+export const TIME_SLOTS = [
+  { value: 'manana', label: 'En la mañana' },
+  { value: 'tarde', label: 'En la tarde' },
+  { value: 'cualquiera', label: 'A cualquier hora' },
+] as const
+
+export const CLIENT_TYPES = [
+  { value: 'arrendatario', label: 'Arrendatario' },
+  { value: 'propietario', label: 'Propietario' },
+] as const
+
+export type ClientType = typeof CLIENT_TYPES[number]['value']
+
+/** Tipos que acepta POST /staff/maintenance/upload-url. */
+export const UPLOAD_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']
+export const UPLOAD_VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/webm']
+export const UPLOAD_MAX_IMAGE_BYTES = 12 * 1024 * 1024
+export const UPLOAD_MAX_VIDEO_BYTES = 100 * 1024 * 1024
+export const MAX_ISSUES = 10
+export const MAX_ATTACHMENTS_PER_ISSUE = 6
+
+/** GET /staff/maintenance/categories: solo activas, en orden. */
+export interface MaintenanceSubcategory {
+  code: string
+  label: string
+  defaultPriority: string | null
+  /** Falla que puede ser una emergencia (gas, agua, electrica). */
+  showEmergencyNotice: boolean
+}
+
+export interface MaintenanceCategory {
+  code: string
+  label: string
+  subcategories: MaintenanceSubcategory[]
+}
+
+/** Respuesta de POST /staff/maintenance/upload-url. La url vale 15 minutos. */
+export interface MaintenanceUploadSignature {
+  key: string
+  method: string
+  url: string
+  headers: Record<string, string>
+  expiresAt: string
+}
+
+export interface MaintenanceCreateIssue {
+  category: string
+  subcategory?: string
+  description: string
+  is_happening_now: boolean
+  estimated_cost?: number
+  attachments: { key: string; name: string }[]
+}
+
+/** Cuerpo de POST /staff/maintenance/requests. */
+export interface MaintenanceCreatePayload {
+  submission_id: string
+  reporter_name: string
+  reporter_document: string
+  reporter_email: string
+  reporter_phone: string
+  client_type: ClientType
+  contract_number?: string
+  city: string
+  property_address?: string
+  unit: string
+  apt_num: string
+  issues: MaintenanceCreateIssue[]
+  available_days?: string[]
+  time_slot?: string
+  availability_notes?: string
+  entry_authorization: boolean
+}
+
+/** Un ticket por dano, en el mismo orden de issues. */
+export interface MaintenanceCreatedTicket {
+  requestId: number
+  ticket: string
+  issueIndex: number
+  status: string
+  priority: string
+  needsReview: boolean
+  reviewReason: string | null
+  estimatedCost: number | null
+}
+
+export interface MaintenanceCreateResult {
+  submissionId: string
+  /** false = ese submission_id ya estaba registrado: son los mismos tickets. */
+  created: boolean
+  tickets: MaintenanceCreatedTicket[]
 }
