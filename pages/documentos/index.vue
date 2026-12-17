@@ -1,7 +1,6 @@
 <script setup lang="ts">
-// Seccion Documentos: por ahora solo Elaborar contrato. En la etapa 2 se suma
-// el listado de contratos.
-definePageMeta({ redirect: '/documentos/elaborar-contrato' })
+// Seccion Documentos: abre el listado de contratos elaborados.
+definePageMeta({ redirect: '/documentos/contratos' })
 </script>
 
 <template>
