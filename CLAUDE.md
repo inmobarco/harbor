@@ -42,6 +42,7 @@ Los colores están en `tailwind.config.ts` como `harbor-white`, `harbor-gray`, `
 - **Stores:** `stores/agenda.ts`, `stores/auth.ts`, `stores/inspections.ts`
 - **Inventarios:** `GET /staff/inspections` y `/staff/inspections/{id}`, solo lectura (admin/manager, `INSPECTION_ROLES`). La API envía `item_slug` sin nombre: los nombres están en `lib/inspectionChecklist.ts`, copia de `inmobarco_app/lib/core/constants/inspection_checklist.dart` (actualizarla si la app cambia el catálogo). Las URL de las fotos vencen a los 15 min: se vuelve a pedir el detalle, no se guardan.
 - **Mantenimiento › Nueva solicitud** (`components/maintenance/CreateRequestDrawer.vue`, `useMaintenanceCreate.ts`, `lib/maintenanceCreate.ts`): `GET /staff/maintenance/categories`, `POST /staff/maintenance/upload-url` y `POST /staff/maintenance/requests` (admin/manager). Los archivos suben del navegador directo a R2 (PUT con las cabeceras firmadas): el bucket `inmobarco-maintenance` debe tener el dominio de Harbor (y el puerto local) en su regla CORS. El `submission_id` se conserva hasta crear o descartar: reintentar tras un 502 o caida de red con el mismo id no duplica. Cada daño es un ticket. Costos en pesos enteros (`estimated_cost`, `final_cost`), editables por PATCH desde el panel.
+- **Documentos › Elaborar contrato** (`pages/documentos/elaborar-contrato.vue`, `useContracts.ts`, `lib/contracts.ts`, `types/contract.ts`): `POST /staff/contracts/lease` genera contrato y carta de presentación en Word y PDF (2 a 5 s). Solo admin (`CONTRACT_ROLES`). Etapa 1: un codeudor, sin precarga ni listado. Habeas Data: los datos de terceros viven solo en el formulario (sin store ni almacenamiento del navegador), no se escriben en consola los cuerpos ni los errores de `$fetch`, y las URL de descarga (vencen a los 15 min) no se guardan.
 
 ### Nuby API v2 (contratos, facturas, contabilidad)
 - **Docs:** https://docs.nuby.ai/books/api-nuby-v2
@@ -61,6 +62,7 @@ Los colores están en `tailwind.config.ts` como `harbor-white`, `harbor-gray`, `
 4. **Agenda** (`pages/agenda.vue`) — FullCalendar con citas. Modal para crear → webhook n8n.
 5. **Nuby › Contratos** (`pages/nuby/contratos.vue`) — Contratos activos desde Nuby. Solo admin/manager.
 6. **Inventarios de inspección** (`pages/inventarios.vue`) — Listado paginado en servidor y panel con secciones, elementos, fotos e historial. Solo lectura. Solo admin/manager.
+7. **Documentos › Elaborar contrato** (`pages/documentos/elaborar-contrato.vue`) — Formulario de contrato de arrendamiento y las 4 descargas. Solo admin. Etapa 2 pendiente: precarga de terceros e inmueble, 1 a 3 codeudores, persona jurídica, conflicto de nombre, listado y corrección.
 
 ## Secciones v2 (no implementar aún)
 - CRM Pipeline (requiere mapear Wasi CRM primero)
@@ -82,7 +84,7 @@ Cada composable encapsula la comunicación con una fuente de datos:
 - `auth` → user, token, isAuthenticated
 
 ### Middleware
-- `middleware/auth.global.ts` → verifica sesión, redirige a `/login` si no autenticado. Restringe por rol rutas exactas (`ROLE_RESTRICTED`) y secciones completas por prefijo (`ROLE_RESTRICTED_PREFIXES`, p. ej. `/nuby`). Es solo UX: los datos sensibles se protegen en `server/`.
+- `middleware/auth.global.ts` → verifica sesión, redirige a `/login` si no autenticado. Restringe por rol rutas exactas (`ROLE_RESTRICTED`) y secciones completas por prefijo (`ROLE_RESTRICTED_PREFIXES`, p. ej. `/nuby`, `/documentos`). Es solo UX: los datos sensibles se protegen en `server/`.
 
 ### Layout
 - `layouts/default.vue` → AppShell con sidebar fija a la izquierda + topbar

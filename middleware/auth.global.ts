@@ -2,6 +2,7 @@ import { ROUTE_MANAGE_ROLES } from '~/types/route'
 import { MAINTENANCE_VIEW_ROLES } from '~/types/maintenance'
 import { NUBY_ROLES } from '~/types/nuby'
 import { INSPECTION_ROLES } from '~/types/inspection'
+import { CONTRACT_ROLES } from '~/types/contract'
 
 /** Rutas que exigen un rol especifico ademas de la sesion. */
 const ROLE_RESTRICTED: Record<string, readonly string[]> = {
@@ -14,6 +15,7 @@ const ROLE_RESTRICTED: Record<string, readonly string[]> = {
 /** Secciones completas restringidas: el prefijo cubre todas sus subrutas. */
 const ROLE_RESTRICTED_PREFIXES: Record<string, readonly string[]> = {
   '/nuby': NUBY_ROLES,
+  '/documentos': CONTRACT_ROLES,
 }
 
 function allowedRolesFor(path: string): readonly string[] | undefined {
