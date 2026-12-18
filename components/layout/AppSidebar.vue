@@ -5,6 +5,7 @@ import { MAINTENANCE_VIEW_ROLES } from '~/types/maintenance'
 import { NUBY_ROLES } from '~/types/nuby'
 import { INSPECTION_ROLES } from '~/types/inspection'
 import { CONTRACT_ROLES } from '~/types/contract'
+import { RECEPTION_ROLES } from '~/types/reception'
 
 const authStore = useAuthStore()
 const { logout } = useAuth()
@@ -35,6 +36,9 @@ const allNavItems: NavItem[] = [
   { label: 'Documentos', icon: 'FileText', to: '/documentos', roles: CONTRACT_ROLES },
   { label: 'Contratos elaborados', icon: null, to: '/documentos/contratos', sub: true, roles: CONTRACT_ROLES },
   { label: 'Elaborar contrato', icon: null, to: '/documentos/elaborar-contrato', sub: true, roles: CONTRACT_ROLES },
+  // Entregas: recepcion de inmueble (pre-liquidacion y liquidacion definitiva)
+  { label: 'Recepciones', icon: 'ClipboardCheck', to: '/recepciones', roles: RECEPTION_ROLES },
+  { label: 'Nueva recepción', icon: null, to: '/recepciones/nueva', sub: true, roles: RECEPTION_ROLES },
 ]
 
 const navItems = computed(() =>
@@ -44,6 +48,8 @@ const navItems = computed(() =>
 function isActive(item: NavItem) {
   if (item.to === '/propiedades') return route.path === '/propiedades' && !route.query.status
   if (item.to.includes('?status=inactive')) return route.path === '/propiedades' && route.query.status === 'inactive'
+  // El detalle de una recepcion marca la entrada principal
+  if (item.to === '/recepciones') return route.path === '/recepciones' || /^\/recepciones\/\d+$/.test(route.path)
   return route.path === item.to
 }
 </script>
