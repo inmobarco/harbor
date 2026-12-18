@@ -4,6 +4,7 @@ import { ROUTE_MANAGE_ROLES } from '~/types/route'
 import { MAINTENANCE_VIEW_ROLES } from '~/types/maintenance'
 import { NUBY_ROLES } from '~/types/nuby'
 import { INSPECTION_ROLES } from '~/types/inspection'
+import { CONTRACT_ROLES } from '~/types/contract'
 
 const authStore = useAuthStore()
 const { logout } = useAuth()
@@ -30,6 +31,10 @@ const allNavItems: NavItem[] = [
   // /nuby redirige a la primera subseccion (pages/nuby/index.vue)
   { label: 'Nuby', icon: 'Landmark', to: '/nuby', roles: NUBY_ROLES },
   { label: 'Contratos', icon: null, to: '/nuby/contratos', sub: true, roles: NUBY_ROLES },
+  // /documentos redirige al listado (pages/documentos/index.vue)
+  { label: 'Documentos', icon: 'FileText', to: '/documentos', roles: CONTRACT_ROLES },
+  { label: 'Contratos elaborados', icon: null, to: '/documentos/contratos', sub: true, roles: CONTRACT_ROLES },
+  { label: 'Elaborar contrato', icon: null, to: '/documentos/elaborar-contrato', sub: true, roles: CONTRACT_ROLES },
 ]
 
 const navItems = computed(() =>
