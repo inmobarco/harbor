@@ -74,14 +74,6 @@ async function loadEvents() {
   }
 }
 
-watch(id, () => {
-  reception.value = null
-  events.value = []
-  justIssued.value = null
-  pageError.value = null
-  load()
-}, { immediate: true })
-
 /** Repinta con el detalle que devolvio la API y refresca la bitacora. */
 function apply(detail: ReceptionDetail) {
   reception.value = detail
@@ -314,6 +306,16 @@ const caseFields = computed(() => {
     { label: 'Inventario de recepción', value: x.inspectionReportId ? 'Vinculado' : 'Sin inventario' },
   ]
 })
+
+// Al final a proposito: con immediate corre ya en el setup y toca refs
+// declarados arriba (justIssued); antes de ellos fallaria por TDZ.
+watch(id, () => {
+  reception.value = null
+  events.value = []
+  justIssued.value = null
+  pageError.value = null
+  load()
+}, { immediate: true })
 </script>
 
 <template>
