@@ -3,8 +3,8 @@
 // plantillas, convierte a PDF y sube a R2. Harbor captura los datos, precarga
 // lo guardado y muestra las descargas.
 
-/** Solo admin. La API responde 403 a cualquier otro rol. */
-export const CONTRACT_ROLES = ['admin']
+/** Admin y manager. La API responde 403 a cualquier otro rol. */
+export const CONTRACT_ROLES = ['admin', 'manager']
 
 export const CONTRACT_ID_TYPES = ['CC', 'CE', 'NIT', 'PA', 'PPT'] as const
 export type ContractIdType = typeof CONTRACT_ID_TYPES[number]

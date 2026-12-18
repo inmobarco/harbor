@@ -674,7 +674,7 @@ export function toContractApiError(err: any, fallback: string): ContractApiError
     case 401:
       return new ContractApiError('Tu sesión venció. Vuelve a iniciar sesión.', status)
     case 403:
-      return new ContractApiError('Solo un administrador puede gestionar contratos.', status)
+      return new ContractApiError('Solo un administrador o gerente puede gestionar contratos.', status)
     case 409:
       return new ContractApiError(text ? `${text}` : 'Hubo un conflicto al guardar. Intenta de nuevo.', status)
     case 500:

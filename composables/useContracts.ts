@@ -20,7 +20,7 @@ import type {
 } from '~/types/contract'
 
 /**
- * Contratos de arrendamiento contra la API propia. Solo admin.
+ * Contratos de arrendamiento contra la API propia. Solo admin y manager.
  *
  * Habeas Data (Ley 1581): los datos de terceros viven solo en la pagina que
  * los usa. No hay store, no se guarda nada en el navegador y no se escriben
