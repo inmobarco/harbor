@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Plus } from 'lucide-vue-next'
+import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileCog, Loader2, Plus } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import {
   CONTRACT_FIELD_KEYS,
+  CONTRACT_STATUS_CLASSES,
   ContractApiError,
   PERSON_FIELD_KEYS,
   applyStoredPerson,
   buildLeasePayload,
+  buildLeaseUpdatePayload,
   describeFieldKey,
   draftFromDetail,
   duplicatedPersons,
@@ -18,14 +20,21 @@ import {
   emptyPersonDraft,
   formatCop,
   formatDateOnly,
+  formatDateTime,
   leaseEnd,
   parseDigits,
+  preservedEndDate,
   startDateWarning,
   validateLease,
 } from '~/lib/contracts'
 import {
   CONTRACT_CUTOFF_DAYS,
+  CONTRACT_STATUS_LABELS,
+  CUTOFF_DAY_MAX,
+  CUTOFF_DAY_MIN,
   MAX_CO_DEBTORS,
+  MIN_CO_DEBTORS_NEW,
+  type ContractDetail,
   type ContractPerson,
   type LeaseDocumentsResult,
   type LeasePersonDraft,
@@ -33,14 +42,16 @@ import {
 } from '~/types/contract'
 import type { ResidentialComplex } from '~/types/route'
 
-// Elaborar (POST) o corregir (PUT, con ?id=) un contrato de arrendatario.
+// Elaborar (POST: guarda y genera) o corregir (?id=) un contrato de
+// arrendatario. Al corregir, el PUT solo guarda; los documentos se generan
+// aparte (POST …/documents) con lo guardado y la fecha de hoy.
 // Habeas Data: los datos de terceros viven solo aqui, sin store ni
 // almacenamiento del navegador, y se descartan al salir de la pagina.
 
 definePageMeta({ layout: 'default' })
 
 const route = useRoute()
-const { fetchComplexes, lookupProperty, getContract, getDocuments, saveLease } = useContracts()
+const { fetchComplexes, lookupProperty, getContract, getDocuments, createLease, updateLease, generateDocuments } = useContracts()
 
 // --- Conjuntos ---------------------------------------------------------------
 const complexes = ref<ResidentialComplex[]>([])
@@ -72,6 +83,15 @@ const editId = ref<number | null>(null)
 const editCto = ref<string | null>(null)
 const detailLoading = ref(false)
 const detailError = ref<string | null>(null)
+/** Detalle guardado del contrato que se corrige (estado, ultima generacion). */
+const loaded = ref<ContractDetail | null>(null)
+const mode = computed(() => (editId.value ? 'update' : 'create') as 'update' | 'create')
+
+/**
+ * Casa importada sin conjunto: el PUT exige conjunto, y elegir uno crearia
+ * otro inmueble. Se puede generar y descargar, no corregir.
+ */
+const editBlocked = computed(() => !!editId.value && !!loaded.value && !loaded.value.residentialComplexId)
 
 const selectedComplex = computed(() =>
   complexes.value.find(c => String(c.id) === draft.residentialComplexId) ?? null
@@ -142,12 +162,15 @@ function resetAddress() {
 }
 
 // --- Codeudores --------------------------------------------------------------
+/** Nuevo: de 1 a 3. Al corregir: de 0 a 3 (importados sin codeudor). */
+const minCoDebtors = computed(() => (editId.value ? 0 : MIN_CO_DEBTORS_NEW))
+
 function addCoDebtor() {
   if (draft.coDebtors.length < MAX_CO_DEBTORS) draft.coDebtors.push(emptyPersonDraft())
 }
 
 function removeCoDebtor(index: number) {
-  if (draft.coDebtors.length <= 1) return
+  if (draft.coDebtors.length <= minCoDebtors.value) return
   draft.coDebtors.splice(index, 1)
   // Los indices de los errores ya no corresponden
   fieldErrors.value = Object.fromEntries(Object.entries(fieldErrors.value).filter(([k]) => !k.startsWith('co_debtors')))
@@ -161,16 +184,36 @@ const rentPreview = computed(() => {
   return n === null ? null : formatCop(n)
 })
 
+/** Fin guardado que no sigue inicio + plazo (importado): se conserva si no cambian. */
+const keptEndDate = computed(() => preservedEndDate(draft))
+
 const endDate = computed(() => {
+  if (keptEndDate.value) return keptEndDate.value
   const months = Number(String(draft.termMonths).trim())
   return draft.startDate ? leaseEnd(draft.startDate, months) : null
 })
 
-const startWarning = computed(() => (draft.startDate ? startDateWarning(draft.startDate) : null))
+/** El importado tenia otro fin y el admin cambio inicio o plazo: se recalcula. */
+const endDateRecalculated = computed(() => {
+  const p = draft.storedPeriod
+  return !!p?.endDate && p.endDate !== leaseEnd(p.startDate, p.termMonths) && !keptEndDate.value
+})
+
+/** Al corregir solo avisa si se cambio el inicio: los importados suelen ser viejos. */
+const startWarning = computed(() => {
+  if (!draft.startDate) return null
+  if (editId.value && draft.startDate === draft.storedPeriod?.startDate) return null
+  return startDateWarning(draft.startDate)
+})
+
+const cutoffOptions = computed<number[]>(() => editId.value
+  ? Array.from({ length: CUTOFF_DAY_MAX - CUTOFF_DAY_MIN + 1 }, (_, i) => CUTOFF_DAY_MIN + i)
+  : [...CONTRACT_CUTOFF_DAYS])
 
 // --- Errores -----------------------------------------------------------------
 const shownKeys = computed(() => new Set([
   ...CONTRACT_FIELD_KEYS,
+  'co_debtors',
   'tenant',
   ...PERSON_FIELD_KEYS.map(k => `tenant.${k}`),
   ...draft.coDebtors.flatMap((_, i) => [`co_debtors.${i}`, ...PERSON_FIELD_KEYS.map(k => `co_debtors.${i}.${k}`)]),
@@ -197,9 +240,10 @@ async function scrollToFirstError() {
 
 // --- Envio -------------------------------------------------------------------
 async function submit() {
-  if (submitting.value) return
+  if (submitting.value || editBlocked.value) return
   formError.value = null
-  const errors = validateLease(draft)
+  savedNotice.value = false
+  const errors = validateLease(draft, mode.value)
   fieldErrors.value = errors
   if (Object.keys(errors).length) {
     formError.value = 'Revisa los campos marcados.'
@@ -209,7 +253,15 @@ async function submit() {
 
   submitting.value = true
   try {
-    result.value = await saveLease(buildLeasePayload(draft, complexAddress.value), editId.value)
+    if (editId.value) {
+      const detail = await updateLease(editId.value, buildLeaseUpdatePayload(draft, complexAddress.value))
+      applyDetail(detail)
+      // Los enlaces generados antes ya no reflejan lo guardado
+      generated.value = null
+      savedNotice.value = true
+    } else {
+      result.value = await createLease(buildLeasePayload(draft, complexAddress.value))
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' })
   } catch (e) {
     if (e instanceof ContractApiError && e.conflicts.length) {
@@ -220,7 +272,7 @@ async function submit() {
       fieldErrors.value = e.fieldErrors
       scrollToFirstError()
     } else {
-      formError.value = 'No se pudo elaborar el contrato.'
+      formError.value = editId.value ? 'No se pudo guardar el contrato.' : 'No se pudo elaborar el contrato.'
     }
   } finally {
     submitting.value = false
@@ -269,6 +321,70 @@ async function refreshLinks() {
   }
 }
 
+// --- Corregir: guardado y generacion -----------------------------------------
+/** Cuerpo del PUT con lo guardado: si el formulario difiere, hay cambios sin guardar. */
+const savedSnapshot = ref('')
+const currentSnapshot = computed(() => (editId.value ? JSON.stringify(buildLeaseUpdatePayload(draft, complexAddress.value)) : ''))
+const dirty = computed(() => !!editId.value && currentSnapshot.value !== savedSnapshot.value)
+const savedNotice = ref(false)
+
+const generating = ref(false)
+const generateError = ref<string | null>(null)
+/** 422 contract_incomplete: lo que le falta al contrato guardado para imprimirse. */
+const generateMissing = ref<string[]>([])
+const generated = ref<LeaseDocumentsResult | null>(null)
+const refreshingGenerated = ref(false)
+const lastDocsOpen = ref(false)
+
+function applyDetail(detail: ContractDetail) {
+  const address = complexes.value.find(c => c.id === detail.residentialComplexId)?.address ?? null
+  Object.assign(draft, draftFromDetail(detail, address))
+  Object.assign(autoFilled, { address: draft.address, parking: draft.parking, storageRoom: draft.storageRoom })
+  propertyState.value = 'found'
+  editCto.value = detail.cto
+  loaded.value = detail
+  savedSnapshot.value = JSON.stringify(buildLeaseUpdatePayload(draft, complexAddress.value))
+}
+
+/** Contrato y carta con lo guardado y la fecha de hoy (2 a 5 s). */
+async function generate() {
+  if (!editId.value || generating.value || dirty.value || submitting.value) return
+  generating.value = true
+  generateError.value = null
+  generateMissing.value = []
+  savedNotice.value = false
+  try {
+    const data = await generateDocuments(editId.value)
+    generated.value = data
+    if (loaded.value) {
+      loaded.value.latestGeneration = { id: data.generationId, createdAt: new Date().toISOString(), filesAvailable: true }
+    }
+  } catch (e) {
+    generated.value = null
+    if (e instanceof ContractApiError) {
+      generateError.value = e.message
+      generateMissing.value = e.missing
+    } else {
+      generateError.value = 'No se pudieron generar los documentos'
+    }
+  } finally {
+    generating.value = false
+  }
+}
+
+async function refreshGenerated() {
+  if (!generated.value || refreshingGenerated.value) return
+  refreshingGenerated.value = true
+  try {
+    const fresh = await getDocuments(generated.value.contractId)
+    generated.value = { ...fresh, warnings: generated.value.warnings }
+  } catch (e) {
+    generateError.value = e instanceof ContractApiError ? e.message : 'No se pudieron obtener los documentos'
+  } finally {
+    refreshingGenerated.value = false
+  }
+}
+
 // --- Carga inicial (nuevo o corregir) ----------------------------------------
 function resetForm() {
   propertyCtrl?.abort()
@@ -282,6 +398,13 @@ function resetForm() {
   conflicts.value = []
   editCto.value = null
   detailError.value = null
+  loaded.value = null
+  savedSnapshot.value = ''
+  savedNotice.value = false
+  generated.value = null
+  generateError.value = null
+  generateMissing.value = []
+  lastDocsOpen.value = false
 }
 
 async function init() {
@@ -297,11 +420,7 @@ async function init() {
   detailLoading.value = true
   try {
     const [detail] = await Promise.all([getContract(editId.value), loadComplexes()])
-    const address = complexes.value.find(c => c.id === detail.residentialComplexId)?.address ?? null
-    Object.assign(draft, draftFromDetail(detail, address))
-    Object.assign(autoFilled, { address: draft.address, parking: draft.parking, storageRoom: draft.storageRoom })
-    propertyState.value = 'found'
-    editCto.value = detail.cto
+    applyDetail(detail)
   } catch (e) {
     detailError.value = e instanceof ContractApiError ? e.message : 'No se pudo cargar el contrato'
   } finally {
@@ -318,11 +437,14 @@ onBeforeUnmount(() => propertyCtrl?.abort())
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
         <p class="text-xs font-semibold uppercase tracking-wide text-harbor-black/40">Documentos</p>
-        <h1 class="text-2xl font-bold text-harbor-black">
+        <h1 class="flex flex-wrap items-center gap-2 text-2xl font-bold text-harbor-black">
           {{ editId ? `Corregir contrato ${editCto ?? ''}` : 'Elaborar contrato' }}
+          <span v-if="loaded" class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="CONTRACT_STATUS_CLASSES[loaded.status]">
+            {{ CONTRACT_STATUS_LABELS[loaded.status] }}
+          </span>
         </h1>
         <p class="mt-0.5 text-sm text-harbor-black/50">
-          <template v-if="editId">Al guardar se generan documentos nuevos con la fecha de hoy. Los codeudores quedan exactamente como se envían.</template>
+          <template v-if="editId">Guardar solo guarda los cambios. Los documentos se generan aparte, con lo guardado y la fecha de hoy. Los codeudores quedan exactamente como se envían.</template>
           <template v-else>Contrato de arrendamiento de vivienda y carta de presentación del arrendatario, en Word y PDF.</template>
         </p>
       </div>
@@ -340,7 +462,7 @@ onBeforeUnmount(() => propertyCtrl?.abort())
       <button type="button" class="ml-2 font-bold underline" @click="init">Reintentar</button>
     </div>
 
-    <!-- Resultado -->
+    <!-- Resultado de elaborar (POST) -->
     <section v-else-if="result" class="rounded-xl border border-harbor-gray bg-harbor-pure-white p-6">
       <div class="flex items-start gap-3">
         <CheckCircle2 class="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
@@ -372,16 +494,81 @@ onBeforeUnmount(() => propertyCtrl?.abort())
         <Button variant="outline" as-child>
           <NuxtLink to="/documentos/contratos">Ver contratos</NuxtLink>
         </Button>
-        <Button v-if="editId" as-child>
-          <NuxtLink to="/documentos/elaborar-contrato">Elaborar otro contrato</NuxtLink>
-        </Button>
-        <Button v-else @click="init">Elaborar otro contrato</Button>
+        <Button @click="init">Elaborar otro contrato</Button>
       </div>
     </section>
 
+    <!-- Corregir: documentos del contrato guardado -->
+    <section v-if="editId && loaded && !detailLoading && !detailError" class="rounded-xl border border-harbor-gray bg-harbor-pure-white p-5">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="text-[11px] font-bold uppercase tracking-wide text-harbor-black/40">Documentos</h2>
+          <p class="mt-1 text-sm text-harbor-black/70">
+            <template v-if="loaded.latestGeneration">Última generación: {{ formatDateTime(loaded.latestGeneration.createdAt) }}</template>
+            <template v-else>Este contrato aún no tiene documentos generados.</template>
+          </p>
+        </div>
+        <div class="flex gap-2">
+          <Button v-if="loaded.latestGeneration" variant="outline" size="sm" :disabled="generating" @click="lastDocsOpen = true">
+            <Download class="h-4 w-4" /> Descargar los últimos
+          </Button>
+          <Button size="sm" :disabled="generating || submitting || dirty" @click="generate">
+            <Loader2 v-if="generating" class="h-4 w-4 animate-spin" />
+            <FileCog v-else class="h-4 w-4" />
+            {{ generating ? 'Generando…' : 'Generar documentos' }}
+          </Button>
+        </div>
+      </div>
+
+      <p v-if="generating" class="mt-3 text-sm text-harbor-black/50" role="status">
+        Generando contrato y carta en Word y PDF con la fecha de hoy. Puede tardar unos segundos…
+      </p>
+      <p v-else-if="dirty" class="mt-3 flex items-center gap-1.5 text-xs text-amber-700">
+        <AlertTriangle class="h-3.5 w-3.5 shrink-0" /> Hay cambios sin guardar. Guárdalos antes de generar: se imprime lo guardado.
+      </p>
+      <p v-else-if="savedNotice" class="mt-3 flex items-center gap-1.5 text-sm font-semibold text-emerald-700" role="status">
+        <CheckCircle2 class="h-4 w-4 shrink-0" /> Cambios guardados. Genera los documentos para imprimirlos con estos datos.
+      </p>
+
+      <div v-if="generateError" class="mt-3 rounded-lg border border-harbor-error/30 bg-harbor-error/5 px-3 py-2 text-sm text-harbor-error" role="alert">
+        <p class="font-semibold">{{ generateError }}</p>
+        <template v-if="generateMissing.length">
+          <ul class="mt-1 list-disc space-y-0.5 pl-5">
+            <li v-for="(m, i) in generateMissing" :key="i">{{ m }}</li>
+          </ul>
+          <p class="mt-1 text-xs">Complétalos en el formulario, guarda y vuelve a generar.</p>
+        </template>
+      </div>
+
+      <div v-if="generated" class="mt-4">
+        <div
+          v-if="generated.warnings.length"
+          class="mb-3 flex gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+          role="status"
+        >
+          <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" />
+          <ul class="space-y-0.5">
+            <li v-for="(w, i) in generated.warnings" :key="i">{{ w }}</li>
+          </ul>
+        </div>
+        <div v-if="refreshingGenerated" class="mb-2 flex items-center gap-2 text-xs text-harbor-black/50" role="status">
+          <Loader2 class="h-3.5 w-3.5 animate-spin" /> Pidiendo enlaces nuevos…
+        </div>
+        <ContractsDocumentLinks :documents="generated.documents" @expired="refreshGenerated" />
+      </div>
+    </section>
+
+    <div v-if="editBlocked" class="flex gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
+      <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" />
+      <p>
+        Este contrato es de {{ loaded?.unitName ?? 'un inmueble' }}, sin conjunto. Harbor aún no puede corregirlo:
+        sí puedes generar y descargar sus documentos.
+      </p>
+    </div>
+
     <!-- Formulario -->
-    <form v-else novalidate class="flex flex-col gap-4" @submit.prevent="submit">
-      <fieldset :disabled="submitting" class="flex flex-col gap-4">
+    <form v-if="!detailLoading && !detailError && !result" novalidate class="flex flex-col gap-4" @submit.prevent="submit">
+      <fieldset :disabled="submitting || generating || editBlocked" class="flex flex-col gap-4">
         <!-- Contrato -->
         <section class="rounded-xl border border-harbor-gray bg-harbor-pure-white p-5">
           <h2 class="mb-3 text-[11px] font-bold uppercase tracking-wide text-harbor-black/40">Contrato</h2>
@@ -422,7 +609,7 @@ onBeforeUnmount(() => propertyCtrl?.abort())
                   <SelectValue placeholder="Elegir" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem v-for="d in CONTRACT_CUTOFF_DAYS" :key="d" :value="String(d)">{{ d }}</SelectItem>
+                  <SelectItem v-for="d in cutoffOptions" :key="d" :value="String(d)">{{ d }}</SelectItem>
                 </SelectContent>
               </Select>
               <p v-if="err('cutoff_day')" class="text-xs text-harbor-error">{{ err('cutoff_day') }}</p>
@@ -431,6 +618,8 @@ onBeforeUnmount(() => propertyCtrl?.abort())
             <p v-if="endDate" class="col-span-6 -mt-1 text-xs text-harbor-black/60">
               Vigencia: del <span class="font-semibold text-harbor-black">{{ formatDateOnly(draft.startDate) }}</span>
               al <span class="font-semibold text-harbor-black">{{ formatDateOnly(endDate) }}</span>.
+              <template v-if="keptEndDate">Es el fin guardado del contrato: no sigue inicio + plazo y se conserva mientras no cambies inicio ni plazo.</template>
+              <template v-else-if="endDateRecalculated">El fin guardado no seguía inicio + plazo; con el cambio se recalcula.</template>
             </p>
             <p v-if="startWarning" class="col-span-6 flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
               <AlertTriangle class="h-3.5 w-3.5 shrink-0" /> {{ startWarning }}
@@ -533,12 +722,16 @@ onBeforeUnmount(() => propertyCtrl?.abort())
           :id-prefix="`codebtor-${p.localId}`"
           :errors="fieldErrors"
           :duplicate="duplicates.has(p.localId)"
-          :removable="draft.coDebtors.length > 1"
+          :removable="draft.coDebtors.length > minCoDebtors"
           :disabled="submitting"
           @remove="removeCoDebtor(i)"
         />
 
-        <div>
+        <div class="space-y-2">
+          <p v-if="!draft.coDebtors.length" class="flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <AlertTriangle class="h-3.5 w-3.5 shrink-0" /> Sin codeudores. Se puede guardar así, pero para generar documentos hace falta al menos uno.
+          </p>
+          <p v-if="err('co_debtors')" class="text-xs text-harbor-error" role="alert">{{ err('co_debtors') }}</p>
           <Button
             v-if="draft.coDebtors.length < MAX_CO_DEBTORS"
             type="button"
@@ -565,17 +758,20 @@ onBeforeUnmount(() => propertyCtrl?.abort())
 
       <div class="flex items-center justify-end gap-3 pb-6">
         <p v-if="submitting" class="text-sm text-harbor-black/50" role="status">
-          Generando contrato y carta en Word y PDF. Puede tardar unos segundos…
+          {{ editId ? 'Guardando los cambios…' : 'Generando contrato y carta en Word y PDF. Puede tardar unos segundos…' }}
         </p>
         <p v-else-if="startWarning" class="flex items-center gap-1 text-xs text-amber-700">
           <AlertTriangle class="h-3.5 w-3.5" /> Revisa la fecha de inicio.
         </p>
-        <Button type="submit" :disabled="submitting || complexesLoading">
+        <Button type="submit" :disabled="submitting || generating || complexesLoading || editBlocked || (!!editId && !dirty)">
           <Loader2 v-if="submitting" class="h-4 w-4 animate-spin" />
-          {{ submitting ? 'Generando…' : editId ? 'Guardar y regenerar' : 'Elaborar contrato' }}
+          <template v-if="editId">{{ submitting ? 'Guardando…' : dirty ? 'Guardar cambios' : 'Sin cambios' }}</template>
+          <template v-else>{{ submitting ? 'Generando…' : 'Elaborar contrato' }}</template>
         </Button>
       </div>
     </form>
+
+    <ContractsDocumentsDialog v-if="editId" v-model:open="lastDocsOpen" :contract-id="editId" :cto="editCto ?? ''" />
 
     <ContractsNameConflictDialog
       v-model:open="conflictOpen"

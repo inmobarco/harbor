@@ -1,6 +1,10 @@
 import {
   CONTRACT_CUTOFF_DAYS,
   CONTRACT_ID_TYPES,
+  CUTOFF_DAY_MAX,
+  CUTOFF_DAY_MIN,
+  MAX_CO_DEBTORS,
+  MIN_CO_DEBTORS_NEW,
   RENT_MAX,
   RENT_MIN,
   START_WARN_DAYS,
@@ -16,10 +20,12 @@ import type {
   ContractStatus,
   LeaseContractDraft,
   LeaseContractPayload,
+  LeaseContractUpdatePayload,
   LeaseDocument,
   LeaseDocumentsResult,
   LeasePersonDraft,
   LeasePersonPayload,
+  LeasePreservedFields,
   NameConflict,
   PersonKind,
 } from '~/types/contract'
@@ -71,6 +77,8 @@ export function emptyLeaseDraft(): LeaseContractDraft {
     cutoffDay: '',
     tenant: emptyPersonDraft(),
     coDebtors: [emptyPersonDraft()],
+    preserved: null,
+    storedPeriod: null,
   }
 }
 
@@ -109,12 +117,15 @@ function personDraftFrom(p: ContractPerson): LeasePersonDraft {
   return draft
 }
 
-/** Borrador para corregir un contrato (PUT) a partir de su detalle. */
+/**
+ * Borrador para corregir un contrato (PUT) a partir de su detalle. Los
+ * codeudores quedan como estan guardados (pueden ser 0 en un importado).
+ */
 export function draftFromDetail(d: ContractDetail, complexAddress: string | null): LeaseContractDraft {
   return {
     contractNumber: d.contractNumber,
     contractSuffix: d.contractSuffix,
-    residentialComplexId: String(d.residentialComplexId),
+    residentialComplexId: d.residentialComplexId ? String(d.residentialComplexId) : '',
     apartment: d.apartment,
     address: d.addressOverride ?? complexAddress ?? d.address ?? '',
     parking: d.parking ?? '',
@@ -126,7 +137,9 @@ export function draftFromDetail(d: ContractDetail, complexAddress: string | null
     termMonths: String(d.termMonths),
     cutoffDay: String(d.cutoffDay),
     tenant: d.tenant ? personDraftFrom(d.tenant) : emptyPersonDraft(),
-    coDebtors: d.coDebtors.length ? d.coDebtors.map(personDraftFrom) : [emptyPersonDraft()],
+    coDebtors: d.coDebtors.map(personDraftFrom),
+    preserved: { ...d.preserved },
+    storedPeriod: { startDate: d.startDate, termMonths: d.termMonths, endDate: d.endDate },
   }
 }
 
@@ -162,14 +175,14 @@ export function normalizePhone(value: string): string | null {
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
 /**
- * Documento como lo guarda la API: sin espacios ni puntos, en mayusculas. En
- * NIT el digito de verificacion puede venir despues de "-". Devuelve null si
- * no cumple la regla de su tipo.
+ * Documento como lo guarda la API: sin espacios ni puntos, en mayusculas. CC,
+ * CE, TI y NIT solo digitos; en NIT el digito de verificacion puede venir
+ * despues de "-". Devuelve null si no cumple la regla de su tipo.
  */
 export function normalizeIdNumber(idType: ContractIdType, raw: string): { number: string, checkDigit: string | null } | null {
   let value = raw.replace(/[\s.]/g, '').toUpperCase()
   let checkDigit: string | null = null
-  if (idType === 'CC' || idType === 'CE' || idType === 'NIT') {
+  if (idType === 'CC' || idType === 'CE' || idType === 'TI' || idType === 'NIT') {
     if (idType === 'NIT' && value.includes('-')) {
       const [num, dv] = value.split('-', 2)
       value = num
@@ -232,8 +245,15 @@ function validatePerson(p: LeasePersonDraft, prefix: string, errors: Record<stri
   }
 }
 
-/** Errores por campo con las mismas llaves que el 422 de la API ("tenant.phone"…). */
-export function validateLease(d: LeaseContractDraft): Record<string, string> {
+/** create: POST (contrato nuevo). update: PUT, que acepta lo de los importados. */
+export type LeaseFormMode = 'create' | 'update'
+
+/**
+ * Errores por campo con las mismas llaves que el 422 de la API ("tenant.phone"…).
+ * Un contrato nuevo exige dia de pago 10, 20 o 30 y al menos un codeudor; al
+ * corregir se acepta dia de 1 a 31 y de 0 a 3 codeudores.
+ */
+export function validateLease(d: LeaseContractDraft, mode: LeaseFormMode = 'create'): Record<string, string> {
   const errors: Record<string, string> = {}
 
   if (!d.contractNumber.trim()) errors.contract_number = 'El número es obligatorio'
@@ -257,7 +277,16 @@ export function validateLease(d: LeaseContractDraft): Record<string, string> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.startDate)) errors.start_date = 'La fecha de inicio es obligatoria'
   const term = parseInteger(d.termMonths)
   if (term === null || term < TERM_MIN || term > TERM_MAX) errors.term_months = `De ${TERM_MIN} a ${TERM_MAX} meses`
-  if (!CONTRACT_CUTOFF_DAYS.includes(Number(d.cutoffDay) as 10 | 20 | 30)) errors.cutoff_day = 'Elige 10, 20 o 30'
+  const cutoff = parseInteger(d.cutoffDay)
+  if (mode === 'create') {
+    if (!CONTRACT_CUTOFF_DAYS.includes(cutoff as 10 | 20 | 30)) errors.cutoff_day = 'Elige 10, 20 o 30'
+  } else if (cutoff === null || cutoff < CUTOFF_DAY_MIN || cutoff > CUTOFF_DAY_MAX) {
+    errors.cutoff_day = `Elige un día de ${CUTOFF_DAY_MIN} a ${CUTOFF_DAY_MAX}`
+  }
+
+  const minCoDebtors = mode === 'create' ? MIN_CO_DEBTORS_NEW : 0
+  if (d.coDebtors.length < minCoDebtors) errors.co_debtors = 'Un contrato nuevo lleva al menos un codeudor'
+  else if (d.coDebtors.length > MAX_CO_DEBTORS) errors.co_debtors = `Máximo ${MAX_CO_DEBTORS} codeudores`
 
   validatePerson(d.tenant, 'tenant', errors)
   d.coDebtors.forEach((p, i) => validatePerson(p, `co_debtors.${i}`, errors))
@@ -317,6 +346,41 @@ export function buildLeasePayload(d: LeaseContractDraft, complexAddress: string 
     cutoff_day: parseInteger(d.cutoffDay),
     tenant: personPayload(d.tenant),
     co_debtors: d.coDebtors.map(personPayload),
+  }
+}
+
+/**
+ * Fin que se conserva al corregir: el guardado, si no sigue la regla de inicio
+ * + plazo (importados) y el admin no cambio inicio ni plazo. null: la API lo
+ * calcula.
+ */
+export function preservedEndDate(d: LeaseContractDraft): string | null {
+  const p = d.storedPeriod
+  if (!p?.endDate) return null
+  if (d.startDate !== p.startDate || parseInteger(d.termMonths) !== p.termMonths) return null
+  return p.endDate !== leaseEnd(p.startDate, p.termMonths) ? p.endDate : null
+}
+
+/**
+ * Cuerpo de PUT /staff/contracts/{id}/lease. Lleva ademas lo que el formulario
+ * no muestra (asesor, notas, deposito, terminacion…), tal como vino del
+ * detalle: el PUT reescribe esos campos y omitirlos los borraria.
+ */
+export function buildLeaseUpdatePayload(d: LeaseContractDraft, complexAddress: string | null): LeaseContractUpdatePayload {
+  const preserved: LeasePreservedFields = d.preserved ?? {
+    property_type_id: null,
+    advisor_user_id: null,
+    arrendasoft_code: null,
+    notes: null,
+    security_deposit_amount: null,
+    security_deposit_returned_on: null,
+    ending_notice_on: null,
+    terminated_on: null,
+  }
+  return {
+    ...buildLeasePayload(d, complexAddress),
+    ...preserved,
+    end_date: preservedEndDate(d),
   }
 }
 
@@ -491,7 +555,12 @@ export function normalizeProperty(raw: any): ContractProperty {
 }
 
 function toStatus(v: unknown): ContractStatus {
-  return v === 'pending' || v === 'auto_renewal' || v === 'terminated' ? v : 'active'
+  return v === 'pending' || v === 'auto_renewal' || v === 'ending' || v === 'terminated' ? v : 'active'
+}
+
+function intOrNull(v: unknown): number | null {
+  const n = Number(v)
+  return v === null || v === undefined || v === '' || !Number.isFinite(n) ? null : n
 }
 
 export function normalizeListItem(raw: any): ContractListItem {
@@ -506,6 +575,7 @@ export function normalizeListItem(raw: any): ContractListItem {
     tenantName: str(raw.tenant_name),
     createdByName: str(raw.created_by_name),
     createdAt: String(raw.created_at ?? ''),
+    hasDocuments: raw.generation_id !== null && raw.generation_id !== undefined,
     filesAvailable: raw.files_available === true,
   }
 }
@@ -516,8 +586,9 @@ export function normalizeDetail(raw: any): ContractDetail {
     cto: String(raw.cto ?? ''),
     contractNumber: String(raw.contract_number ?? ''),
     contractSuffix: String(raw.contract_suffix ?? ''),
-    residentialComplexId: Number(raw.residential_complex_id),
+    residentialComplexId: intOrNull(raw.residential_complex_id),
     residentialComplexName: str(raw.residential_complex_name),
+    unitName: str(raw.unit_name),
     apartment: String(raw.apartment ?? ''),
     address: str(raw.address),
     addressOverride: str(raw.address_override),
@@ -527,12 +598,39 @@ export function normalizeDetail(raw: any): ContractDetail {
     insurer: String(raw.insurer ?? ''),
     insuranceStudyNumber: str(raw.insurance_study_number),
     startDate: String(raw.start_date ?? ''),
+    endDate: str(raw.end_date),
     termMonths: Number(raw.term_months),
     cutoffDay: Number(raw.cutoff_day),
     status: toStatus(raw.status),
     tenant: raw.tenant ? normalizePerson(raw.tenant) : null,
     coDebtors: Array.isArray(raw.co_debtors) ? raw.co_debtors.map(normalizePerson) : [],
+    preserved: {
+      property_type_id: intOrNull(raw.property_type_id),
+      advisor_user_id: intOrNull(raw.advisor_user_id),
+      arrendasoft_code: str(raw.arrendasoft_code),
+      notes: str(raw.notes),
+      security_deposit_amount: intOrNull(raw.security_deposit_amount),
+      security_deposit_returned_on: str(raw.security_deposit_returned_on),
+      ending_notice_on: str(raw.ending_notice_on),
+      terminated_on: str(raw.terminated_on),
+    },
+    latestGeneration: raw.latest_generation
+      ? {
+          id: Number(raw.latest_generation.id),
+          createdAt: String(raw.latest_generation.created_at ?? ''),
+          filesAvailable: raw.latest_generation.files_available === true,
+        }
+      : null,
   }
+}
+
+/** Colores del estado (listado y corregir). */
+export const CONTRACT_STATUS_CLASSES: Record<ContractStatus, string> = {
+  pending: 'bg-harbor-blue/15 text-harbor-blue-dark',
+  active: 'bg-emerald-100 text-emerald-800',
+  auto_renewal: 'bg-amber-100 text-amber-800',
+  ending: 'bg-orange-100 text-orange-800',
+  terminated: 'bg-harbor-surface-gray text-harbor-black/60',
 }
 
 export const DOCUMENT_KIND_LABELS: Record<LeaseDocument['kind'], string> = {
@@ -573,6 +671,20 @@ const PERSON_FIELD_LABELS: Record<string, string> = {
   emergency_contact_phone: 'Celular de emergencia',
 }
 
+/** Campos del PUT que el formulario no muestra: sus errores van en la lista general. */
+const HIDDEN_FIELD_LABELS: Record<string, string> = {
+  co_debtors: 'Codeudores',
+  end_date: 'Fecha de fin',
+  property_type_id: 'Tipo de inmueble',
+  advisor_user_id: 'Asesor',
+  arrendasoft_code: 'Código de Arrendasoft',
+  notes: 'Notas',
+  security_deposit_amount: 'Depósito de seguridad',
+  security_deposit_returned_on: 'Devolución del depósito',
+  ending_notice_on: 'Inicio de la terminación',
+  terminated_on: 'Terminación',
+}
+
 export const CONTRACT_FIELD_KEYS = Object.keys(CONTRACT_FIELD_LABELS)
 export const PERSON_FIELD_KEYS = Object.keys(PERSON_FIELD_LABELS)
 
@@ -598,7 +710,7 @@ export function describeFieldKey(key: string): string {
     const rest = parts[1] !== undefined && Number.isInteger(n) ? parts.slice(2) : parts.slice(1)
     return [who, PERSON_FIELD_LABELS[rest[0]] ?? rest.join(' ')].filter(Boolean).join(' · ')
   }
-  return CONTRACT_FIELD_LABELS[parts[0]] ?? key
+  return CONTRACT_FIELD_LABELS[parts[0]] ?? HIDDEN_FIELD_LABELS[parts[0]] ?? key
 }
 
 export class ContractApiError extends Error {
@@ -609,6 +721,8 @@ export class ContractApiError extends Error {
     readonly fieldErrors: Record<string, string> = {},
     /** 409 person_name_mismatch: un documento ya existe con otro nombre. */
     readonly conflicts: NameConflict[] = [],
+    /** 422 contract_incomplete al generar: lo que le falta al contrato guardado. */
+    readonly missing: string[] = [],
   ) {
     super(message)
     this.name = 'ContractApiError'
@@ -631,16 +745,27 @@ function normalizeConflicts(raw: unknown): NameConflict[] {
 
 /**
  * Traduce el error de la API al mensaje que ve el admin. detail casi siempre
- * es texto listo; el 422 de validacion trae una lista y el 409 de conflicto de
- * nombre un objeto con los datos guardados.
+ * es texto listo; el 422 de validacion trae una lista, el 409 de conflicto de
+ * nombre un objeto con los datos guardados y el 422 de generar un contrato
+ * incompleto un objeto con la lista de lo que falta.
+ *
+ * generate: el error viene de generar documentos de un contrato ya guardado
+ * (el contrato sigue guardado; lo que no queda es la generacion).
  */
-export function toContractApiError(err: any, fallback: string): ContractApiError {
+export function toContractApiError(err: any, fallback: string, generate = false): ContractApiError {
   const status: number | undefined = err?.response?.status ?? err?.statusCode ?? err?.status
   if (status === undefined) {
-    return new ContractApiError('No hubo respuesta del servidor. Revisa la conexión e intenta de nuevo: no se guardó nada.', undefined)
+    return new ContractApiError(generate
+      ? 'No hubo respuesta del servidor. Revisa la conexión e intenta de nuevo.'
+      : 'No hubo respuesta del servidor. Revisa la conexión e intenta de nuevo: no se guardó nada.', undefined)
   }
 
   const detail = err?.data?.detail
+
+  if (status === 422 && detail && typeof detail === 'object' && !Array.isArray(detail) && detail.code === 'contract_incomplete') {
+    const missing = Array.isArray(detail.missing) ? detail.missing.filter((m: unknown) => typeof m === 'string' && m) : []
+    return new ContractApiError(String(detail.message || 'Faltan datos para generar el contrato'), status, {}, [], missing)
+  }
 
   if (status === 422 && Array.isArray(detail)) {
     const fieldErrors: Record<string, string> = {}
@@ -680,7 +805,9 @@ export function toContractApiError(err: any, fallback: string): ContractApiError
     case 500:
       return new ContractApiError(`${text || 'Error interno al generar el contrato.'} Avisa a Tecnología: no se arregla reintentando.`, status)
     case 502:
-      return new ContractApiError(`${text || 'No se pudo generar el PDF.'} Puedes reintentar: no se guardó nada.`, status)
+      return new ContractApiError(generate
+        ? `${text || 'No se pudo generar el PDF.'} Puedes reintentar.`
+        : `${text || 'No se pudo generar el PDF.'} Puedes reintentar: no se guardó nada.`, status)
     case 503:
       return new ContractApiError(`${text || 'Falta configuración en el servidor.'} Avisa a Tecnología.`, status)
     default:

@@ -16,6 +16,7 @@ import type {
   ContractPerson,
   ContractProperty,
   LeaseContractPayload,
+  LeaseContractUpdatePayload,
   LeaseDocumentsResult,
 } from '~/types/contract'
 
@@ -127,18 +128,38 @@ export function useContracts() {
   }
 
   /**
-   * Crea el contrato (sin id) o lo corrige (PUT, con id) y genera contrato y
-   * carta en Word y PDF (2 a 5 s). Si falla con cualquier codigo no queda
-   * nada guardado y se puede reenviar.
+   * Crea el contrato y genera contrato y carta en Word y PDF (2 a 5 s). Si
+   * falla con cualquier codigo no queda nada guardado y se puede reenviar.
    */
-  async function saveLease(payload: LeaseContractPayload, contractId?: number | null): Promise<LeaseDocumentsResult> {
+  async function createLease(payload: LeaseContractPayload): Promise<LeaseDocumentsResult> {
     try {
-      const data = contractId
-        ? await apiFetch<any>(`${base()}/staff/contracts/${contractId}/lease`, { method: 'PUT', body: payload })
-        : await apiFetch<any>(`${base()}/staff/contracts/lease`, { method: 'POST', body: payload })
-      return normalizeDocumentsResult(data)
+      return normalizeDocumentsResult(await apiFetch<any>(`${base()}/staff/contracts/lease`, { method: 'POST', body: payload }))
     } catch (err) {
       throw toContractApiError(err, 'No se pudo elaborar el contrato')
+    }
+  }
+
+  /**
+   * Guarda la correccion de un contrato y devuelve el detalle. No genera
+   * documentos: eso es generateDocuments.
+   */
+  async function updateLease(id: number, payload: LeaseContractUpdatePayload): Promise<ContractDetail> {
+    try {
+      return normalizeDetail(await apiFetch<any>(`${base()}/staff/contracts/${id}/lease`, { method: 'PUT', body: payload }))
+    } catch (err) {
+      throw toContractApiError(err, 'No se pudo guardar el contrato')
+    }
+  }
+
+  /**
+   * Nueva generacion con los datos guardados y la fecha de hoy (2 a 5 s). 422
+   * contract_incomplete trae en missing lo que falta para imprimir.
+   */
+  async function generateDocuments(id: number): Promise<LeaseDocumentsResult> {
+    try {
+      return normalizeDocumentsResult(await apiFetch<any>(`${base()}/staff/contracts/${id}/documents`, { method: 'POST' }))
+    } catch (err) {
+      throw toContractApiError(err, 'No se pudieron generar los documentos', true)
     }
   }
 
@@ -150,6 +171,8 @@ export function useContracts() {
     listContracts,
     getContract,
     getDocuments,
-    saveLease,
+    createLease,
+    updateLease,
+    generateDocuments,
   }
 }

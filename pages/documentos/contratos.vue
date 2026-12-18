@@ -5,13 +5,12 @@ import { Download, FilePlus2, Loader2, Pencil, RefreshCw, Search } from 'lucide-
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
-import { ContractApiError, formatDateOnly, formatDateTime } from '~/lib/contracts'
+import { CONTRACT_STATUS_CLASSES, ContractApiError, formatDateOnly, formatDateTime } from '~/lib/contracts'
 import {
   CONTRACTS_PAGE_SIZE,
   CONTRACT_STATUS_LABELS,
   type ContractListFilters,
   type ContractListItem,
-  type ContractStatus,
 } from '~/types/contract'
 
 // Contratos de arrendatario elaborados en Harbor, del mas reciente al mas
@@ -65,13 +64,6 @@ function clearFilters() {
 }
 
 const hasFilters = computed(() => !!(filters.q || filters.from || filters.to))
-
-const STATUS_CLASSES: Record<ContractStatus, string> = {
-  pending: 'bg-harbor-blue/15 text-harbor-blue-dark',
-  active: 'bg-emerald-100 text-emerald-800',
-  auto_renewal: 'bg-amber-100 text-amber-800',
-  terminated: 'bg-harbor-surface-gray text-harbor-black/60',
-}
 
 // --- Descargas ---------------------------------------------------------------
 const docsOpen = ref(false)
@@ -175,7 +167,7 @@ watch(docsOpen, (isOpen, wasOpen) => {
             <td class="px-4 py-3">{{ c.tenantName ?? '—' }}</td>
             <td class="whitespace-nowrap px-4 py-3">{{ formatDateOnly(c.startDate) }}</td>
             <td class="whitespace-nowrap px-4 py-3">
-              <span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="STATUS_CLASSES[c.status]">
+              <span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="CONTRACT_STATUS_CLASSES[c.status]">
                 {{ CONTRACT_STATUS_LABELS[c.status] }}
               </span>
             </td>
@@ -184,12 +176,13 @@ watch(docsOpen, (isOpen, wasOpen) => {
               <p v-if="c.createdByName" class="text-xs text-harbor-black/50">{{ c.createdByName }}</p>
             </td>
             <td class="whitespace-nowrap px-4 py-3 text-xs">
-              <span v-if="c.filesAvailable" class="font-semibold text-emerald-700">Vigentes</span>
+              <span v-if="!c.hasDocuments" class="text-harbor-black/50" title="Se generan desde Corregir">Sin generar</span>
+              <span v-else-if="c.filesAvailable" class="font-semibold text-emerald-700">Vigentes</span>
               <span v-else class="text-harbor-black/50" title="Se generan de nuevo al descargar (unos segundos)">Se regeneran</span>
             </td>
             <td class="whitespace-nowrap px-4 py-3 text-right">
               <div class="inline-flex gap-1">
-                <Button variant="outline" size="sm" @click="openDocuments(c)">
+                <Button variant="outline" size="sm" :disabled="!c.hasDocuments" :title="c.hasDocuments ? undefined : 'Sin documentos: se generan desde Corregir'" @click="openDocuments(c)">
                   <Download class="h-4 w-4" /> Descargar
                 </Button>
                 <Button variant="ghost" size="sm" as-child>

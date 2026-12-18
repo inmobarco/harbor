@@ -6,18 +6,23 @@
 /** Admin y manager. La API responde 403 a cualquier otro rol. */
 export const CONTRACT_ROLES = ['admin', 'manager']
 
-export const CONTRACT_ID_TYPES = ['CC', 'CE', 'NIT', 'PA', 'PPT'] as const
+export const CONTRACT_ID_TYPES = ['CC', 'CE', 'TI', 'NIT', 'PA', 'PPT'] as const
 export type ContractIdType = typeof CONTRACT_ID_TYPES[number]
 
 export type PersonKind = 'natural' | 'legal'
 
+/** Dia de pago de un contrato nuevo. Al corregir se acepta de 1 a 31 (importados). */
 export const CONTRACT_CUTOFF_DAYS = [10, 20, 30] as const
+export const CUTOFF_DAY_MIN = 1
+export const CUTOFF_DAY_MAX = 31
 
 export const RENT_MIN = 300_000
 export const RENT_MAX = 50_000_000
 export const TERM_MIN = 1
 export const TERM_MAX = 60
 export const MAX_CO_DEBTORS = 3
+/** Un contrato nuevo lleva al menos un codeudor; al corregir pueden quedar 0. */
+export const MIN_CO_DEBTORS_NEW = 1
 /** La API avisa (sin bloquear) si el inicio esta a mas de estos dias de hoy. */
 export const START_WARN_DAYS = 60
 /** Tamaño de pagina del listado. Sin total: "Cargar mas" mientras venga llena. */
@@ -61,6 +66,28 @@ export interface LeaseContractPayload {
   co_debtors: LeasePersonPayload[]
 }
 
+/**
+ * Campos que el PUT reescribe y el formulario no muestra (vienen de los
+ * contratos importados). Se devuelven tal como los trajo el detalle: omitirlos
+ * los borraria.
+ */
+export interface LeasePreservedFields {
+  property_type_id: number | null
+  advisor_user_id: number | null
+  arrendasoft_code: string | null
+  notes: string | null
+  security_deposit_amount: number | null
+  security_deposit_returned_on: string | null
+  ending_notice_on: string | null
+  terminated_on: string | null
+}
+
+/** Cuerpo del PUT /staff/contracts/{id}/lease: solo guarda, no genera documentos. */
+export interface LeaseContractUpdatePayload extends LeaseContractPayload, LeasePreservedFields {
+  /** Fin guardado de un importado que no sigue inicio + plazo; null: lo calcula la API. */
+  end_date: string | null
+}
+
 // ---------------------------------------------------------------------------
 // Respuestas
 // ---------------------------------------------------------------------------
@@ -77,7 +104,7 @@ export interface LeaseDocument {
   urlExpiresAt: string | null
 }
 
-/** Respuesta de POST, PUT y GET …/documents. */
+/** Respuesta de POST …/lease, POST …/{id}/documents y GET …/{id}/documents. */
 export interface LeaseDocumentsResult {
   contractId: number
   generationId: number
@@ -116,12 +143,13 @@ export interface ContractProperty {
   storageRoom: string | null
 }
 
-export type ContractStatus = 'pending' | 'active' | 'auto_renewal' | 'terminated'
+export type ContractStatus = 'pending' | 'active' | 'auto_renewal' | 'ending' | 'terminated'
 
 export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
   pending: 'Por iniciar',
   active: 'Vigente',
   auto_renewal: 'Renovación automática',
+  ending: 'Terminando',
   terminated: 'Terminado',
 }
 
@@ -137,6 +165,8 @@ export interface ContractListItem {
   tenantName: string | null
   createdByName: string | null
   createdAt: string
+  /** Tiene al menos una generacion. Los importados pueden no tener documentos. */
+  hasDocuments: boolean
   filesAvailable: boolean
 }
 
@@ -152,8 +182,10 @@ export interface ContractDetail {
   cto: string
   contractNumber: string
   contractSuffix: string
-  residentialComplexId: number
+  /** null en una casa importada sin conjunto (va por unitName). */
+  residentialComplexId: number | null
   residentialComplexName: string | null
+  unitName: string | null
   apartment: string
   address: string | null
   addressOverride: string | null
@@ -163,11 +195,14 @@ export interface ContractDetail {
   insurer: string
   insuranceStudyNumber: string | null
   startDate: string
+  endDate: string | null
   termMonths: number
   cutoffDay: number
   status: ContractStatus
   tenant: ContractPerson | null
   coDebtors: ContractPerson[]
+  preserved: LeasePreservedFields
+  latestGeneration: { id: number, createdAt: string, filesAvailable: boolean } | null
 }
 
 /** Un elemento de detail.persons en el 409 person_name_mismatch. */
@@ -217,4 +252,11 @@ export interface LeaseContractDraft {
   cutoffDay: string
   tenant: LeasePersonDraft
   coDebtors: LeasePersonDraft[]
+  /** Solo al corregir: lo que el PUT reescribe y el formulario no muestra. */
+  preserved: LeasePreservedFields | null
+  /**
+   * Solo al corregir: inicio, plazo y fin guardados. Si el fin no sigue la
+   * regla (importados), se conserva mientras no cambien inicio ni plazo.
+   */
+  storedPeriod: { startDate: string, termMonths: number, endDate: string | null } | null
 }
