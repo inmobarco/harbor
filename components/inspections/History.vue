@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowRight } from 'lucide-vue-next'
-import { eventLabel, eventMetadata, formatDateTime } from '~/lib/inspections'
+import { eventActor, eventLabel, eventMetadata, eventMetadataText, formatDateTime } from '~/lib/inspections'
 import { inspectionStatusLabel } from '~/types/inspection'
 import type { InspectionEvent } from '~/types/inspection'
 
@@ -11,10 +11,10 @@ const DOT: Record<string, string> = {
   updated: 'bg-harbor-blue',
   media_confirmed: 'bg-harbor-purple',
   submitted: 'bg-harbor-success',
-}
-
-function actor(e: InspectionEvent): string {
-  return e.actorName || e.actorLabel || (e.actorUserId !== null ? `Usuario ${e.actorUserId}` : 'Sistema')
+  pdf_generated: 'bg-harbor-success',
+  pdf_failed: 'bg-harbor-error',
+  pdf_retry: 'bg-harbor-warning',
+  deleted: 'bg-harbor-black',
 }
 </script>
 
@@ -30,7 +30,7 @@ function actor(e: InspectionEvent): string {
         <p class="font-bold text-harbor-black">{{ eventLabel(e.eventType) }}</p>
         <p class="text-xs text-harbor-black/50">{{ formatDateTime(e.createdAt) }}</p>
       </div>
-      <p class="text-xs text-harbor-black/50">{{ actor(e) }}</p>
+      <p class="text-xs text-harbor-black/50">{{ eventActor(e) }}</p>
       <p
         v-if="e.fromStatus || e.toStatus"
         class="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-harbor-black/70"
@@ -49,6 +49,15 @@ function actor(e: InspectionEvent): string {
         >
           {{ m.label }}: {{ m.value }}
         </span>
+      </div>
+      <div v-for="t in eventMetadataText(e.metadata)" :key="t.key" class="mt-1.5">
+        <p class="text-[11px] font-bold uppercase tracking-wide text-harbor-black/40">{{ t.label }}</p>
+        <p
+          class="mt-0.5 whitespace-pre-line break-words rounded-md px-2 py-1 font-mono text-xs"
+          :class="e.eventType === 'pdf_failed' ? 'bg-harbor-error/5 text-harbor-black/80' : 'bg-harbor-surface-gray text-harbor-black/70'"
+        >
+          {{ t.value }}
+        </p>
       </div>
     </li>
   </ol>

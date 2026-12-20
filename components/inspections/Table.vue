@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { TriangleAlert, ChevronLeft, ChevronRight, ImageUp } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, ExternalLink, ImageUp, LoaderCircle, TriangleAlert } from 'lucide-vue-next'
 import { formatAgo, formatDateTime, pendingMedia, referenceLine } from '~/lib/inspections'
-import { reportTypeLabel } from '~/types/inspection'
+import { reportTypeLabel, unsignedReasonLabel } from '~/types/inspection'
 import type { InspectionSummary } from '~/types/inspection'
 
 const props = defineProps<{
@@ -13,9 +13,11 @@ const props = defineProps<{
   now: number
   selectedId: string | null
   loading: boolean
+  /** Inventario cuyo PDF se esta pidiendo desde la tabla. */
+  pdfBusyId: string | null
 }>()
 
-const emit = defineEmits<{ select: [id: string]; page: [offset: number] }>()
+const emit = defineEmits<{ select: [id: string]; page: [offset: number]; openPdf: [id: string] }>()
 
 const COLUMNS = [
   { label: 'Recibido' },
@@ -25,6 +27,8 @@ const COLUMNS = [
   { label: 'Estado' },
   { label: 'Fotos', class: 'text-right' },
   { label: 'Novedades', class: 'text-right' },
+  { label: 'Firma' },
+  { label: 'PDF' },
 ]
 
 const rangeLabel = computed(() => {
@@ -117,6 +121,37 @@ function isStuck(r: InspectionSummary) {
                 {{ r.defectsCount }}
               </span>
               <span v-else class="text-harbor-black/30">0</span>
+            </td>
+            <td class="whitespace-nowrap px-3 py-2.5">
+              <span v-if="r.signed" class="text-xs font-semibold text-emerald-700">Firmado</span>
+              <span
+                v-else-if="r.unsignedReason"
+                class="text-xs font-semibold text-amber-700"
+                :title="unsignedReasonLabel(r.unsignedReason, true)"
+              >
+                {{ unsignedReasonLabel(r.unsignedReason) }}
+              </span>
+              <span v-else-if="r.status === 'receiving'" class="text-harbor-black/30">—</span>
+              <span v-else class="text-xs italic text-harbor-black/40" title="Inventario anterior a la firma">Sin firma</span>
+            </td>
+            <td class="whitespace-nowrap px-3 py-2.5">
+              <div class="flex items-center gap-1.5">
+                <InspectionsPdfPill v-if="r.pdfStatus" :status="r.pdfStatus" />
+                <span v-else class="text-harbor-black/30">—</span>
+                <button
+                  v-if="r.pdfStatus === 'ready'"
+                  type="button"
+                  class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold text-harbor-blue-dark hover:bg-harbor-blue/10 disabled:opacity-50"
+                  :disabled="pdfBusyId === r.id"
+                  :aria-label="`Ver el PDF de ${r.propertyLabel}`"
+                  @click.stop="emit('openPdf', r.id)"
+                  @keydown.enter.stop
+                >
+                  <LoaderCircle v-if="pdfBusyId === r.id" class="h-3.5 w-3.5 animate-spin" />
+                  <ExternalLink v-else class="h-3.5 w-3.5" />
+                  Ver
+                </button>
+              </div>
             </td>
           </tr>
         </tbody>

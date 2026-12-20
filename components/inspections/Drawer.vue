@@ -4,14 +4,16 @@ import { useIntervalFn } from '@vueuse/core'
 import {
   DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle,
 } from 'reka-ui'
-import { Check, ImageUp, Info, KeyRound, Minus, RefreshCw, X } from 'lucide-vue-next'
+import { Check, ExternalLink, ImageUp, Info, KeyRound, LoaderCircle, Minus, RefreshCw, Trash2, X } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import {
   areaPhotoGroups, formatAgo, formatDateTime, formatDay, isPhotoReady, pendingMedia, photoEntries, referenceLine,
 } from '~/lib/inspections'
 import { itemName } from '~/lib/inspectionChecklist'
-import { isDefect, reportTypeLabel } from '~/types/inspection'
-import type { InspectionDetail, InspectionMedia, InspectionSummary } from '~/types/inspection'
+import { canDeleteInspection, isDefect, reportTypeLabel } from '~/types/inspection'
+import type {
+  InspectionDeleteResult, InspectionDetail, InspectionMedia, InspectionPdfInfo, InspectionSummary,
+} from '~/types/inspection'
 
 const props = defineProps<{
   reportId: string | null
@@ -21,8 +23,10 @@ const props = defineProps<{
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
+/** El inventario se elimino: el padre cierra el panel y recarga el listado. */
+const emit = defineEmits<{ deleted: [result: InspectionDeleteResult, label: string] }>()
 
-const { fetchDetail } = useInspections()
+const { fetchDetail, openPdf } = useInspections()
 
 const tab = ref<'resumen' | 'secciones' | 'historial'>('resumen')
 const onlyDefects = ref(false)
@@ -167,6 +171,51 @@ function openPhoto(mediaId: string) {
 /** Lo que se sabe del inventario: el detalle, o la fila mientras llega. */
 const head = computed(() => detail.value ?? props.summary)
 
+// ─── PDF ──────────────────────────────────────────────────────────────────────
+const pdfStatus = computed(() => detail.value?.pdf.status ?? props.summary?.pdfStatus ?? null)
+const headerPdfBusy = ref(false)
+const headerPdfError = ref<string | null>(null)
+
+async function viewPdfFromHeader() {
+  if (!props.reportId || headerPdfBusy.value) return
+  headerPdfBusy.value = true
+  headerPdfError.value = null
+  try {
+    await openPdf(props.reportId, 'view')
+  } catch (err: any) {
+    headerPdfError.value = err?.message || 'No se pudo abrir el PDF'
+  } finally {
+    headerPdfBusy.value = false
+  }
+}
+
+/**
+ * La tarjeta del PDF vio un estado nuevo (sondeo o reintento). Si cambio, se
+ * recarga el detalle para traer el evento del historial (pdf_generated,
+ * pdf_failed, pdf_retry).
+ */
+function onPdfUpdate(pdf: InspectionPdfInfo) {
+  if (!detail.value) return
+  const changed = detail.value.pdf.status !== pdf.status
+  detail.value = { ...detail.value, pdf }
+  if (changed) refresh()
+}
+
+watch(() => props.reportId, () => { headerPdfError.value = null })
+
+// ─── Eliminar ─────────────────────────────────────────────────────────────────
+const authStore = useAuthStore()
+const deleteOpen = ref(false)
+
+/** Sin entregar: admin y manager. Entregado: solo admin. */
+const canDelete = computed(() =>
+  !!head.value && canDeleteInspection(head.value.status, authStore.user?.role)
+)
+
+function onDeleted(result: InspectionDeleteResult) {
+  emit('deleted', result, head.value?.propertyLabel || 'Inventario')
+}
+
 const defectItems = computed(() => {
   const out: { key: string; areaName: string; name: string; condition: string | null; notes: string | null; photos: InspectionMedia[] }[] = []
   for (const area of detail.value?.areas ?? []) {
@@ -271,8 +320,30 @@ const photoProgress = computed(() => {
               <span class="text-harbor-black/40">Fotos:</span>
               {{ head.confirmedMedia }}/{{ head.totalMedia }}
             </span>
-            <RefreshCw v-if="refreshing" class="ml-auto h-4 w-4 animate-spin text-harbor-black/40" aria-label="Renovando fotos" />
+            <span class="inline-flex items-center gap-1.5 text-harbor-black/70">
+              <span class="text-harbor-black/40">PDF:</span>
+              <InspectionsPdfPill :status="pdfStatus" />
+            </span>
+            <div class="ml-auto flex items-center gap-2">
+              <RefreshCw v-if="refreshing" class="h-4 w-4 animate-spin text-harbor-black/40" aria-label="Renovando fotos" />
+              <Button v-if="pdfStatus === 'ready'" size="sm" :disabled="headerPdfBusy" @click="viewPdfFromHeader">
+                <LoaderCircle v-if="headerPdfBusy" class="h-4 w-4 animate-spin" />
+                <ExternalLink v-else class="h-4 w-4" />
+                Ver PDF
+              </Button>
+              <Button
+                v-if="canDelete"
+                size="sm"
+                variant="ghost"
+                class="text-harbor-error hover:bg-harbor-error/10 hover:text-harbor-error"
+                @click="deleteOpen = true"
+              >
+                <Trash2 class="h-4 w-4" />
+                Eliminar
+              </Button>
+            </div>
           </div>
+          <p v-if="headerPdfError" class="text-sm text-harbor-error" role="alert">{{ headerPdfError }}</p>
         </div>
 
         <!-- Pestañas -->
@@ -352,6 +423,15 @@ const photoProgress = computed(() => {
                   </dd>
                 </div>
               </dl>
+
+              <InspectionsPdfCard
+                :report-id="detail.id"
+                :report-status="detail.status"
+                :pdf="detail.pdf"
+                @update="onPdfUpdate"
+              />
+
+              <InspectionsSignerCard :detail="detail" />
 
               <!-- Llaves y servicios -->
               <div v-if="detail.checklistVersion > 0" class="grid grid-cols-2 gap-4">
@@ -451,6 +531,13 @@ const photoProgress = computed(() => {
             <InspectionsHistory v-if="tab === 'historial'" :events="detail.events" />
           </template>
         </div>
+
+        <InspectionsDeleteDialog
+          v-model:open="deleteOpen"
+          :target="head && reportId ? { ...head, id: reportId } : null"
+          :has-pdf="pdfStatus !== null"
+          @deleted="onDeleted"
+        />
 
         <InspectionsPhotoViewer
           v-model:open="viewerOpen"

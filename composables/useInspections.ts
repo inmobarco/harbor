@@ -19,6 +19,34 @@ export function useInspections() {
       .sort((a, b) => a.name.localeCompare(b.name, 'es'))
   })
 
+  /**
+   * Pide URL frescas del PDF y lo abre (view) o lo descarga (download).
+   * La pestana se abre antes de la peticion: abrirla despues de un await la
+   * bloquea el navegador como ventana emergente.
+   */
+  async function openPdf(reportId: string, mode: 'view' | 'download') {
+    const tab = mode === 'view' ? window.open('about:blank', '_blank') : null
+    try {
+      const link = await store.fetchPdf(reportId)
+      if (!link.url || !link.downloadUrl) {
+        throw new Error(link.status === 'failed'
+          ? 'El PDF no se pudo generar.'
+          : 'El PDF todavía se está generando. Intenta en unos minutos.')
+      }
+      if (tab) {
+        tab.opener = null
+        tab.location.href = link.url
+      } else {
+        // download_url trae Content-Disposition: attachment, asi Harbor no se
+        // cierra. Tambien es la salida si el navegador bloqueo la pestana.
+        window.location.href = link.downloadUrl
+      }
+    } catch (err) {
+      tab?.close()
+      throw err
+    }
+  }
+
   return {
     // State
     items: computed(() => store.items),
@@ -36,5 +64,10 @@ export function useInspections() {
     resetFilters: store.resetFilters,
     fetchAdvisors: store.fetchAdvisors,
     fetchDetail: store.fetchDetail,
+    fetchPdf: store.fetchPdf,
+    retryPdf: store.retryPdf,
+    syncPdfStatus: store.syncPdfStatus,
+    deleteInspection: store.deleteInspection,
+    openPdf,
   }
 }

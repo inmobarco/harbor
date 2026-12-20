@@ -6,8 +6,8 @@ import { Input } from '~/components/ui/input'
 import { Button } from '~/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { todayInBogota } from '~/lib/inspections'
-import { INSPECTION_STATUSES } from '~/types/inspection'
-import type { InspectionStatus } from '~/types/inspection'
+import { INSPECTION_STATUSES, PDF_FILTER_CHIPS } from '~/types/inspection'
+import type { InspectionPdfStatus, InspectionStatus } from '~/types/inspection'
 
 defineProps<{
   /** from es posterior a to: la API responderia 422. */
@@ -27,6 +27,20 @@ function toggleStatus(s: InspectionStatus) {
   setFilters({ status: current.includes(s) ? current.filter(x => x !== s) : [...current, s] })
 }
 
+/** Un chip puede cubrir varios estados ("En proceso" = pending + generating). */
+function pdfChipOn(statuses: InspectionPdfStatus[]) {
+  return statuses.every(s => filters.value.pdfStatus.includes(s))
+}
+
+function togglePdf(statuses: InspectionPdfStatus[]) {
+  const current = filters.value.pdfStatus
+  setFilters({
+    pdfStatus: pdfChipOn(statuses)
+      ? current.filter(s => !statuses.includes(s))
+      : [...new Set([...current, ...statuses])],
+  })
+}
+
 // radix Select no admite value vacio: 'all' representa "todos los asesores"
 const ALL = 'all'
 
@@ -37,7 +51,7 @@ function onAdvisor(value: any) {
 const today = todayInBogota()
 
 const hasFilters = computed(() =>
-  !!filters.value.q || filters.value.status.length > 0 || filters.value.advisorId !== null
+  !!filters.value.q || filters.value.status.length > 0 || filters.value.pdfStatus.length > 0 || filters.value.advisorId !== null
   || !!filters.value.from || !!filters.value.to
 )
 
@@ -73,6 +87,21 @@ function chipClass(on: boolean) {
           @click="toggleStatus(s.value)"
         >
           {{ s.label }}
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <span class="mr-1 text-xs font-semibold text-harbor-black/50">PDF</span>
+        <button
+          v-for="c in PDF_FILTER_CHIPS"
+          :key="c.key"
+          type="button"
+          class="rounded-full border px-3 py-1 text-xs font-semibold transition-colors"
+          :class="chipClass(pdfChipOn(c.statuses))"
+          :aria-pressed="pdfChipOn(c.statuses)"
+          @click="togglePdf(c.statuses)"
+        >
+          {{ c.label }}
         </button>
       </div>
 
