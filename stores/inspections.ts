@@ -5,14 +5,17 @@ import {
   buildInspectionQuery,
   inspectionErrorMessage,
   normalizeInspectionDetail,
+  normalizeInspectionPdfLink,
   normalizeInspectionSummary,
 } from '~/lib/inspections'
-import type { InspectionDetail, InspectionFilters, InspectionSummary } from '~/types/inspection'
+import type {
+  InspectionDetail, InspectionFilters, InspectionPdfLink, InspectionSummary,
+} from '~/types/inspection'
 
 export const INSPECTIONS_PAGE_SIZE = 50
 
 function emptyFilters(): InspectionFilters {
-  return { status: [], advisorId: null, q: '', from: '', to: '' }
+  return { status: [], advisorId: null, q: '', pdfStatus: [], from: '', to: '' }
 }
 
 export const useInspectionsStore = defineStore('inspections', () => {
@@ -113,6 +116,50 @@ export const useInspectionsStore = defineStore('inspections', () => {
     }
   }
 
+  /**
+   * Estado del PDF y, si esta listo, sus URL (vencen a los 15 min: se piden
+   * al usarlas). 409 si no se ha entregado o es anterior a la firma.
+   */
+  async function fetchPdf(reportId: string): Promise<InspectionPdfLink> {
+    const base = baseUrl()
+    if (!base) throw new Error('No hay sesión activa')
+    try {
+      const data = await apiFetch<any>(`${base}/staff/inspections/${encodeURIComponent(reportId)}/pdf`)
+      const link = normalizeInspectionPdfLink(data)
+      syncPdfStatus(reportId, link.status)
+      return link
+    } catch (err: any) {
+      console.error('Error consultando el PDF del inventario:', err)
+      throw new Error(inspectionErrorMessage(err, 'No se pudo consultar el PDF'))
+    }
+  }
+
+  /** Vuelve a poner en cola un PDF fallido. Responde con el nuevo estado (pending). */
+  async function retryPdf(reportId: string): Promise<string> {
+    const base = baseUrl()
+    if (!base) throw new Error('No hay sesión activa')
+    try {
+      const data = await apiFetch<any>(
+        `${base}/staff/inspections/${encodeURIComponent(reportId)}/pdf/retry`,
+        { method: 'POST' },
+      )
+      const status = typeof data?.pdf_status === 'string' ? data.pdf_status : 'pending'
+      syncPdfStatus(reportId, status)
+      return status
+    } catch (err: any) {
+      console.error('Error reintentando el PDF del inventario:', err)
+      throw new Error(inspectionErrorMessage(err, 'No se pudo reintentar el PDF'))
+    }
+  }
+
+  /** Mantiene al dia la etiqueta del listado cuando el panel ve un estado nuevo. */
+  function syncPdfStatus(reportId: string, pdfStatus: string | null) {
+    const row = items.value.find(r => r.id === reportId)
+    if (row && row.pdfStatus !== pdfStatus) {
+      items.value = items.value.map(r => (r.id === reportId ? { ...r, pdfStatus } : r))
+    }
+  }
+
   return {
     items,
     total,
@@ -127,5 +174,8 @@ export const useInspectionsStore = defineStore('inspections', () => {
     resetFilters,
     fetchAdvisors,
     fetchDetail,
+    fetchPdf,
+    retryPdf,
+    syncPdfStatus,
   }
 })

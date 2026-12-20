@@ -8,7 +8,7 @@ definePageMeta({ layout: 'default' })
 
 const {
   items, total, offset, pageSize, loading, error, loadedAt, filters,
-  fetchList, fetchAdvisors,
+  fetchList, fetchAdvisors, openPdf,
 } = useInspections()
 
 // "hace X h" de los inventarios en sincronizacion, sin volver a pedir datos
@@ -45,6 +45,23 @@ function select(id: string) {
 
 watch(drawerOpen, (isOpen) => { if (!isOpen) selectedId.value = null })
 
+// ─── PDF desde la tabla ──────────────────────────────────────────────────────
+const pdfBusyId = ref<string | null>(null)
+const pdfError = ref<string | null>(null)
+
+async function viewPdf(id: string) {
+  if (pdfBusyId.value) return
+  pdfBusyId.value = id
+  pdfError.value = null
+  try {
+    await openPdf(id, 'view')
+  } catch (err: any) {
+    pdfError.value = err?.message || 'No se pudo abrir el PDF'
+  } finally {
+    pdfBusyId.value = null
+  }
+}
+
 const loadedLabel = computed(() =>
   loadedAt.value
     ? new Date(loadedAt.value).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })
@@ -78,6 +95,15 @@ const loadedLabel = computed(() =>
       {{ error }}
     </div>
 
+    <div
+      v-if="pdfError"
+      class="flex items-center justify-between gap-3 rounded-xl border border-harbor-error/30 bg-harbor-error/5 px-4 py-3 text-sm text-harbor-error"
+      role="alert"
+    >
+      {{ pdfError }}
+      <button type="button" class="font-bold underline" @click="pdfError = null">Cerrar</button>
+    </div>
+
     <InspectionsTable
       :items="items"
       :total="total"
@@ -86,8 +112,10 @@ const loadedLabel = computed(() =>
       :now="now"
       :selected-id="selectedId"
       :loading="loading"
+      :pdf-busy-id="pdfBusyId"
       @select="select"
       @page="goToPage"
+      @open-pdf="viewPdf"
     />
 
     <InspectionsDrawer

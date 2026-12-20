@@ -49,6 +49,69 @@ export function isDefect(condition: string | null): boolean {
   return condition === 'fair' || condition === 'poor'
 }
 
+/** Estado del PDF. null = sin entregar o inventario anterior a la firma. */
+export const INSPECTION_PDF_STATUSES = [
+  { value: 'pending', label: 'En cola' },
+  { value: 'generating', label: 'Generando' },
+  { value: 'ready', label: 'Listo' },
+  { value: 'failed', label: 'Falló' },
+] as const
+
+export type InspectionPdfStatus = typeof INSPECTION_PDF_STATUSES[number]['value']
+
+export function pdfStatusLabel(value: string | null): string {
+  if (!value) return 'Sin PDF'
+  return INSPECTION_PDF_STATUSES.find(s => s.value === value)?.label ?? value
+}
+
+/** pending o generating: el servidor lo esta haciendo, vale la pena volver a preguntar. */
+export function isPdfInProgress(value: string | null): boolean {
+  return value === 'pending' || value === 'generating'
+}
+
+/** Filtros rapidos del listado. "En proceso" agrupa pending y generating. */
+export const PDF_FILTER_CHIPS: { key: string; label: string; statuses: InspectionPdfStatus[] }[] = [
+  { key: 'failed', label: 'Fallido', statuses: ['failed'] },
+  { key: 'queue', label: 'En proceso', statuses: ['pending', 'generating'] },
+  { key: 'ready', label: 'Listo', statuses: ['ready'] },
+]
+
+const UNSIGNED_REASONS: Record<string, { short: string; long: string }> = {
+  absent: { short: 'No estuvo', long: 'Quien debía firmar no estuvo presente' },
+  refused: { short: 'No quiso firmar', long: 'Quien debía firmar no quiso hacerlo' },
+}
+
+export function unsignedReasonLabel(value: string | null, long = false): string {
+  if (!value) return 'Sin firma'
+  const r = UNSIGNED_REASONS[value]
+  return r ? (long ? r.long : r.short) : value
+}
+
+const DOCUMENT_TYPES: Record<string, string> = {
+  CC: 'Cédula de ciudadanía',
+  CE: 'Cédula de extranjería',
+  PA: 'Pasaporte',
+  PPT: 'Permiso por Protección Temporal',
+}
+
+export function documentTypeLabel(value: string | null): string {
+  if (!value) return 'Documento'
+  return DOCUMENT_TYPES[value] ?? value
+}
+
+export function signerCapacityLabel(s: { capacity: string | null; companyName: string | null; companyNit: string | null }): string {
+  switch (s.capacity) {
+    case 'tenant': return 'Arrendatario'
+    case 'authorized': return 'Persona autorizada por el arrendatario'
+    case 'legal_representative': {
+      const company = s.companyName ? ` de ${s.companyName}` : ''
+      const nit = s.companyNit ? ` (NIT ${s.companyNit})` : ''
+      return `Representante legal${company}${nit}`
+    }
+    default: return s.capacity ?? '—'
+  }
+}
+
 export interface InspectionAdvisor {
   id: number
   name: string | null
@@ -69,6 +132,11 @@ export interface InspectionSummary {
   checklistVersion: number
   /** Elementos en Regular o Malo. */
   defectsCount: number
+  /** Hay firmante. Si no, unsignedReason dice por que (null en inventarios anteriores a la firma). */
+  signed: boolean
+  unsignedReason: string | null
+  /** null mientras esta en receiving o si es anterior a la firma. */
+  pdfStatus: string | null
   deviceCompletedAt: string | null
   /** null mientras esta en receiving. */
   submittedAt: string | null
@@ -80,6 +148,8 @@ export interface InspectionFilters {
   status: InspectionStatus[]
   advisorId: number | null
   q: string
+  /** Vacio = todos. */
+  pdfStatus: InspectionPdfStatus[]
   /** YYYY-MM-DD, hora Colombia, sobre la fecha de recepcion. */
   from: string
   to: string
@@ -169,6 +239,60 @@ export interface PhotoEntry {
   item: InspectionItem | null
 }
 
+/** Datos de la firma y la foto del firmante. Las imagenes no se pueden ver: solo estan en el PDF. */
+export interface InspectionSignerFile {
+  id: string
+  kind: string
+  uploadStatus: string | null
+  /** Borrada de R2 al guardar el PDF. */
+  purgedAt: string | null
+}
+
+export interface InspectionSigner {
+  fullName: string
+  documentType: string | null
+  documentNumber: string | null
+  phone: string | null
+  capacity: string | null
+  companyName: string | null
+  companyNit: string | null
+  /** UTC. Sumar tzOffsetMinutes para la hora del telefono. */
+  signedAt: string | null
+  tzOffsetMinutes: number | null
+  latitude: number | null
+  longitude: number | null
+  accuracyM: number | null
+  consentVersion: number | null
+  files: InspectionSignerFile[]
+}
+
+/** Estado del PDF en el detalle. */
+export interface InspectionPdfInfo {
+  status: string | null
+  attempts: number
+  error: string | null
+  generatedAt: string | null
+  sizeBytes: number | null
+}
+
+/**
+ * GET /staff/inspections/{id}/pdf. Si no esta listo, las URL vienen en null.
+ * Las URL vencen en expiresAt (15 min): se piden al hacer clic, no se guardan.
+ */
+export interface InspectionPdfLink {
+  status: string | null
+  url: string | null
+  downloadUrl: string | null
+  expiresAt: string | null
+  filename: string | null
+  sizeBytes: number | null
+  generatedAt: string | null
+  attempts: number
+  /** pending con attempts > 0: hora del siguiente intento. */
+  nextAttemptAt: string | null
+  error: string | null
+}
+
 /** GET /staff/inspections/{id}. */
 export interface InspectionDetail {
   id: string
@@ -194,6 +318,12 @@ export interface InspectionDetail {
   hasWater: boolean
   hasEnergy: boolean
   hasGas: boolean
+  /** null si no firmo nadie. */
+  signer: InspectionSigner | null
+  /** absent o refused cuando signer es null; null en inventarios anteriores a la firma. */
+  unsignedReason: string | null
+  unsignedNotes: string | null
+  pdf: InspectionPdfInfo
   submittedAt: string | null
   retentionUntil: string | null
   createdAt: string

@@ -8,6 +8,9 @@ import type {
   InspectionFilters,
   InspectionItem,
   InspectionMedia,
+  InspectionPdfInfo,
+  InspectionPdfLink,
+  InspectionSigner,
   InspectionSummary,
   PhotoEntry,
 } from '~/types/inspection'
@@ -40,6 +43,9 @@ export function normalizeInspectionSummary(raw: any): InspectionSummary {
     confirmedMedia: num(raw.confirmed_media) ?? 0,
     checklistVersion: num(raw.checklist_version) ?? 0,
     defectsCount: num(raw.defects_count) ?? 0,
+    signed: raw.signed === true,
+    unsignedReason: str(raw.unsigned_reason),
+    pdfStatus: str(raw.pdf_status),
     deviceCompletedAt: str(raw.device_completed_at),
     submittedAt: str(raw.submitted_at),
     createdAt: raw.created_at,
@@ -112,6 +118,67 @@ function normalizeEvent(raw: any): InspectionEvent {
   }
 }
 
+function normalizeSigner(raw: any): InspectionSigner | null {
+  if (!raw || !raw.full_name) return null
+  return {
+    fullName: raw.full_name,
+    documentType: str(raw.document_type),
+    documentNumber: str(raw.document_number),
+    phone: str(raw.phone),
+    capacity: str(raw.capacity),
+    companyName: str(raw.company_name),
+    companyNit: str(raw.company_nit),
+    signedAt: str(raw.signed_at),
+    tzOffsetMinutes: num(raw.tz_offset_minutes),
+    latitude: num(raw.latitude),
+    longitude: num(raw.longitude),
+    accuracyM: num(raw.accuracy_m),
+    consentVersion: num(raw.consent_version),
+    files: (raw.files ?? []).map((f: any) => ({
+      id: String(f.id),
+      kind: f.kind,
+      uploadStatus: str(f.upload_status),
+      purgedAt: str(f.purged_at),
+    })),
+  }
+}
+
+function normalizePdfInfo(raw: any): InspectionPdfInfo {
+  return {
+    status: str(raw?.status),
+    attempts: num(raw?.attempts) ?? 0,
+    error: str(raw?.error),
+    generatedAt: str(raw?.generated_at),
+    sizeBytes: num(raw?.size_bytes),
+  }
+}
+
+export function normalizeInspectionPdfLink(raw: any): InspectionPdfLink {
+  return {
+    status: str(raw.pdf_status),
+    url: str(raw.url),
+    downloadUrl: str(raw.download_url),
+    expiresAt: str(raw.expires_at),
+    filename: str(raw.filename),
+    sizeBytes: num(raw.size_bytes),
+    generatedAt: str(raw.generated_at),
+    attempts: num(raw.attempts) ?? 0,
+    nextAttemptAt: str(raw.next_attempt_at),
+    error: str(raw.error),
+  }
+}
+
+/** El estado del PDF que trae /pdf, en la forma del detalle. */
+export function pdfInfoFromLink(link: InspectionPdfLink): InspectionPdfInfo {
+  return {
+    status: link.status,
+    attempts: link.attempts,
+    error: link.error,
+    generatedAt: link.generatedAt,
+    sizeBytes: link.sizeBytes,
+  }
+}
+
 export function normalizeInspectionDetail(raw: any): InspectionDetail {
   return {
     id: String(raw.id),
@@ -135,6 +202,10 @@ export function normalizeInspectionDetail(raw: any): InspectionDetail {
     hasWater: raw.has_water === true,
     hasEnergy: raw.has_energy === true,
     hasGas: raw.has_gas === true,
+    signer: normalizeSigner(raw.signer),
+    unsignedReason: str(raw.unsigned_reason),
+    unsignedNotes: typeof raw.unsigned_notes === 'string' ? raw.unsigned_notes.trim() || null : null,
+    pdf: normalizePdfInfo(raw.pdf),
     submittedAt: str(raw.submitted_at),
     retentionUntil: str(raw.retention_until),
     createdAt: raw.created_at,
@@ -152,6 +223,7 @@ export function normalizeInspectionDetail(raw: any): InspectionDetail {
 export function buildInspectionQuery(f: InspectionFilters, limit: number, offset: number) {
   const query: Record<string, string | number> = { limit, offset }
   if (f.status.length) query.status = f.status.join(',')
+  if (f.pdfStatus.length) query.pdf_status = f.pdfStatus.join(',')
   if (f.advisorId !== null) query.advisor_id = f.advisorId
   if (f.q.trim()) query.q = f.q.trim()
   if (f.from) query.from = f.from
@@ -301,6 +373,15 @@ const EVENT_LABELS: Record<string, string> = {
   updated: 'Actualizado',
   media_confirmed: 'Fotos confirmadas',
   submitted: 'Entregado',
+  pdf_generated: 'PDF generado',
+  pdf_failed: 'No se pudo generar el PDF',
+  pdf_retry: 'PDF puesto de nuevo en cola',
+}
+
+/** Quien hizo el evento. El worker del PDF no es un usuario: viene solo con actor_label. */
+export function eventActor(e: InspectionEvent): string {
+  if (e.actorLabel === 'pdf-worker' && e.actorUserId === null) return 'Servidor (generador de PDF)'
+  return e.actorName || e.actorLabel || (e.actorUserId !== null ? `Usuario ${e.actorUserId}` : 'Sistema')
 }
 
 export function eventLabel(type: string): string {
@@ -319,6 +400,23 @@ const METADATA_LABELS: Record<string, string> = {
   missing: 'Faltantes',
   size_mismatch: 'Tamaño distinto',
   total_media: 'Fotos',
+  attempt: 'Intento',
+  attempts: 'Intentos',
+  size_bytes: 'Tamaño',
+  previous_attempts: 'Intentos previos',
+}
+
+/** Textos largos (errores): se muestran aparte, no como etiqueta. */
+const METADATA_TEXT: Record<string, string> = {
+  error: 'Error',
+  previous_error: 'Error anterior',
+}
+
+export function eventMetadataText(metadata: Record<string, unknown> | null): { key: string; label: string; value: string }[] {
+  if (!metadata) return []
+  return Object.entries(METADATA_TEXT)
+    .filter(([key]) => typeof metadata[key] === 'string' && metadata[key])
+    .map(([key, label]) => ({ key, label, value: metadata[key] as string }))
 }
 
 /**
@@ -329,6 +427,7 @@ export function eventMetadata(metadata: Record<string, unknown> | null): { key: 
   if (!metadata) return []
   const out: { key: string; label: string; value: string; warn: boolean }[] = []
   for (const [key, raw] of Object.entries(metadata)) {
+    if (key in METADATA_TEXT) continue
     let value: string
     let count: number | null = null
     if (Array.isArray(raw)) {
@@ -336,7 +435,7 @@ export function eventMetadata(metadata: Record<string, unknown> | null): { key: 
       value = String(raw.length)
     } else if (typeof raw === 'number') {
       count = raw
-      value = String(raw)
+      value = key === 'size_bytes' ? formatBytes(raw) : String(raw)
     } else if (typeof raw === 'boolean') {
       value = raw ? 'Sí' : 'No'
     } else if (typeof raw === 'string' && raw) {
