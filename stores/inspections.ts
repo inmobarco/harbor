@@ -9,7 +9,7 @@ import {
   normalizeInspectionSummary,
 } from '~/lib/inspections'
 import type {
-  InspectionDetail, InspectionFilters, InspectionPdfLink, InspectionSummary,
+  InspectionDeleteResult, InspectionDetail, InspectionFilters, InspectionPdfLink, InspectionSummary,
 } from '~/types/inspection'
 
 export const INSPECTIONS_PAGE_SIZE = 50
@@ -152,6 +152,29 @@ export const useInspectionsStore = defineStore('inspections', () => {
     }
   }
 
+  /**
+   * Elimina el inventario: borra fotos, firma y PDF de R2 y lo saca del
+   * listado. No se deshace. Quien llama recarga la pagina (cambia el total).
+   */
+  async function deleteInspection(reportId: string, reason: string): Promise<InspectionDeleteResult> {
+    const base = baseUrl()
+    if (!base) throw new Error('No hay sesión activa')
+    try {
+      const data = await apiFetch<any>(
+        `${base}/staff/inspections/${encodeURIComponent(reportId)}/delete`,
+        { method: 'POST', body: { reason } },
+      )
+      return {
+        reportId: String(data?.report_id ?? reportId),
+        deletedAt: typeof data?.deleted_at === 'string' ? data.deleted_at : null,
+        r2Objects: typeof data?.r2_objects === 'number' ? data.r2_objects : 0,
+      }
+    } catch (err: any) {
+      console.error('Error eliminando el inventario:', err)
+      throw new Error(inspectionErrorMessage(err, 'No se pudo eliminar el inventario'))
+    }
+  }
+
   /** Mantiene al dia la etiqueta del listado cuando el panel ve un estado nuevo. */
   function syncPdfStatus(reportId: string, pdfStatus: string | null) {
     const row = items.value.find(r => r.id === reportId)
@@ -177,5 +200,6 @@ export const useInspectionsStore = defineStore('inspections', () => {
     fetchPdf,
     retryPdf,
     syncPdfStatus,
+    deleteInspection,
   }
 })

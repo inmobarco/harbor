@@ -67,6 +67,7 @@ export function useInspections() {
     fetchPdf: store.fetchPdf,
     retryPdf: store.retryPdf,
     syncPdfStatus: store.syncPdfStatus,
+    deleteInspection: store.deleteInspection,
     openPdf,
   }
 }

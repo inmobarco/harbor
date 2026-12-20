@@ -4,14 +4,16 @@ import { useIntervalFn } from '@vueuse/core'
 import {
   DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle,
 } from 'reka-ui'
-import { Check, ExternalLink, ImageUp, Info, KeyRound, LoaderCircle, Minus, RefreshCw, X } from 'lucide-vue-next'
+import { Check, ExternalLink, ImageUp, Info, KeyRound, LoaderCircle, Minus, RefreshCw, Trash2, X } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import {
   areaPhotoGroups, formatAgo, formatDateTime, formatDay, isPhotoReady, pendingMedia, photoEntries, referenceLine,
 } from '~/lib/inspections'
 import { itemName } from '~/lib/inspectionChecklist'
-import { isDefect, reportTypeLabel } from '~/types/inspection'
-import type { InspectionDetail, InspectionMedia, InspectionPdfInfo, InspectionSummary } from '~/types/inspection'
+import { canDeleteInspection, isDefect, reportTypeLabel } from '~/types/inspection'
+import type {
+  InspectionDeleteResult, InspectionDetail, InspectionMedia, InspectionPdfInfo, InspectionSummary,
+} from '~/types/inspection'
 
 const props = defineProps<{
   reportId: string | null
@@ -21,6 +23,8 @@ const props = defineProps<{
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
+/** El inventario se elimino: el padre cierra el panel y recarga el listado. */
+const emit = defineEmits<{ deleted: [result: InspectionDeleteResult, label: string] }>()
 
 const { fetchDetail, openPdf } = useInspections()
 
@@ -199,6 +203,19 @@ function onPdfUpdate(pdf: InspectionPdfInfo) {
 
 watch(() => props.reportId, () => { headerPdfError.value = null })
 
+// ─── Eliminar ─────────────────────────────────────────────────────────────────
+const authStore = useAuthStore()
+const deleteOpen = ref(false)
+
+/** Sin entregar: admin y manager. Entregado: solo admin. */
+const canDelete = computed(() =>
+  !!head.value && canDeleteInspection(head.value.status, authStore.user?.role)
+)
+
+function onDeleted(result: InspectionDeleteResult) {
+  emit('deleted', result, head.value?.propertyLabel || 'Inventario')
+}
+
 const defectItems = computed(() => {
   const out: { key: string; areaName: string; name: string; condition: string | null; notes: string | null; photos: InspectionMedia[] }[] = []
   for (const area of detail.value?.areas ?? []) {
@@ -313,6 +330,16 @@ const photoProgress = computed(() => {
                 <LoaderCircle v-if="headerPdfBusy" class="h-4 w-4 animate-spin" />
                 <ExternalLink v-else class="h-4 w-4" />
                 Ver PDF
+              </Button>
+              <Button
+                v-if="canDelete"
+                size="sm"
+                variant="ghost"
+                class="text-harbor-error hover:bg-harbor-error/10 hover:text-harbor-error"
+                @click="deleteOpen = true"
+              >
+                <Trash2 class="h-4 w-4" />
+                Eliminar
               </Button>
             </div>
           </div>
@@ -504,6 +531,13 @@ const photoProgress = computed(() => {
             <InspectionsHistory v-if="tab === 'historial'" :events="detail.events" />
           </template>
         </div>
+
+        <InspectionsDeleteDialog
+          v-model:open="deleteOpen"
+          :target="head && reportId ? { ...head, id: reportId } : null"
+          :has-pdf="pdfStatus !== null"
+          @deleted="onDeleted"
+        />
 
         <InspectionsPhotoViewer
           v-model:open="viewerOpen"

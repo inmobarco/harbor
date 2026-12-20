@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useNow } from '@vueuse/core'
 import { RefreshCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
+import type { InspectionDeleteResult } from '~/types/inspection'
 
 definePageMeta({ layout: 'default' })
 
@@ -10,6 +11,8 @@ const {
   items, total, offset, pageSize, loading, error, loadedAt, filters,
   fetchList, fetchAdvisors, openPdf,
 } = useInspections()
+
+const notice = ref<string | null>(null)
 
 // "hace X h" de los inventarios en sincronizacion, sin volver a pedir datos
 const nowDate = useNow({ interval: 60_000 })
@@ -62,6 +65,18 @@ async function viewPdf(id: string) {
   }
 }
 
+// ─── Eliminar ─────────────────────────────────────────────────────────────────
+/**
+ * Cierra el panel y recarga la pagina: cambia el total. Si era el ultimo de
+ * la pagina, vuelve a la anterior.
+ */
+async function onDeleted(result: InspectionDeleteResult, label: string) {
+  drawerOpen.value = false
+  notice.value = `Se eliminó el inventario de ${label}. Se borraron ${result.r2Objects} archivos del almacenamiento.`
+  const lastOnPage = items.value.length === 1 && offset.value > 0
+  await fetchList({ offset: lastOnPage ? Math.max(0, offset.value - pageSize) : offset.value })
+}
+
 const loadedLabel = computed(() =>
   loadedAt.value
     ? new Date(loadedAt.value).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })
@@ -96,6 +111,15 @@ const loadedLabel = computed(() =>
     </div>
 
     <div
+      v-if="notice"
+      class="flex items-center justify-between gap-3 rounded-xl border border-harbor-success/40 bg-harbor-success/10 px-4 py-3 text-sm text-emerald-800"
+      role="status"
+    >
+      {{ notice }}
+      <button type="button" class="font-bold underline" @click="notice = null">Cerrar</button>
+    </div>
+
+    <div
       v-if="pdfError"
       class="flex items-center justify-between gap-3 rounded-xl border border-harbor-error/30 bg-harbor-error/5 px-4 py-3 text-sm text-harbor-error"
       role="alert"
@@ -123,6 +147,7 @@ const loadedLabel = computed(() =>
       :report-id="selectedId"
       :summary="selected"
       :now="now"
+      @deleted="onDeleted"
     />
   </div>
 </template>

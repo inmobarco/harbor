@@ -1,4 +1,5 @@
 import { itemName, shotSlotLabel, shotSlotOrder } from '~/lib/inspectionChecklist'
+import { inspectionStatusLabel } from '~/types/inspection'
 import type {
   AreaPhotoGroups,
   InspectionAdvisor,
@@ -376,6 +377,7 @@ const EVENT_LABELS: Record<string, string> = {
   pdf_generated: 'PDF generado',
   pdf_failed: 'No se pudo generar el PDF',
   pdf_retry: 'PDF puesto de nuevo en cola',
+  deleted: 'Eliminado',
 }
 
 /** Quien hizo el evento. El worker del PDF no es un usuario: viene solo con actor_label. */
@@ -404,6 +406,10 @@ const METADATA_LABELS: Record<string, string> = {
   attempts: 'Intentos',
   size_bytes: 'Tamaño',
   previous_attempts: 'Intentos previos',
+  previous_status: 'Estado anterior',
+  signer_files: 'Archivos del firmante',
+  had_pdf: 'Tenía PDF',
+  r2_objects: 'Archivos borrados',
 }
 
 /** Textos largos (errores): se muestran aparte, no como etiqueta. */
@@ -439,7 +445,7 @@ export function eventMetadata(metadata: Record<string, unknown> | null): { key: 
     } else if (typeof raw === 'boolean') {
       value = raw ? 'Sí' : 'No'
     } else if (typeof raw === 'string' && raw) {
-      value = raw
+      value = key === 'previous_status' ? inspectionStatusLabel(raw) : raw
     } else {
       continue
     }
@@ -454,11 +460,14 @@ export function eventMetadata(metadata: Record<string, unknown> | null): { key: 
 /** Mensaje para la persona a partir del error de la API. */
 export function inspectionErrorMessage(err: any, fallback: string): string {
   const status = err?.response?.status ?? err?.statusCode
-  if (status === 403) return 'Tu rol no tiene permiso para ver inventarios.'
+  const detail = err?.data?.detail
+  if (status === 403) return (typeof detail === 'string' && detail) || 'Tu rol no tiene permiso para esta acción.'
   if (status === 404) return 'Este inventario no existe o fue dado de baja.'
   if (status === 503) return 'El almacenamiento de fotos no está configurado en el servidor. Avísale al equipo técnico.'
-  const detail = err?.data?.detail
-  // Errores de validacion de FastAPI: [{ loc, msg, type }, ...]
-  if (Array.isArray(detail)) return detail.map(d => d?.msg).filter(Boolean).join('. ') || fallback
+  // Errores de validacion de FastAPI: [{ loc, msg, type }, ...]. Pydantic
+  // antepone "Value error, " a los mensajes de los validadores.
+  if (Array.isArray(detail)) {
+    return detail.map(d => String(d?.msg ?? '').replace(/^Value error, /, '')).filter(Boolean).join('. ') || fallback
+  }
   return (typeof detail === 'string' && detail) || err?.data?.message || fallback
 }

@@ -14,6 +14,7 @@ const DOT: Record<string, string> = {
   pdf_generated: 'bg-harbor-success',
   pdf_failed: 'bg-harbor-error',
   pdf_retry: 'bg-harbor-warning',
+  deleted: 'bg-harbor-black',
 }
 </script>
 

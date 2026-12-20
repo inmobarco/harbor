@@ -30,6 +30,27 @@ export function inspectionStatusLabel(value: string): string {
   return INSPECTION_STATUSES.find(s => s.value === value)?.label ?? value
 }
 
+/** Motivo de POST /staff/inspections/{id}/delete: queda en el historial. */
+export const DELETE_REASON_MIN = 5
+export const DELETE_REASON_MAX = 500
+
+/**
+ * Sin entregar lo eliminan admin y manager; entregado, solo admin. La API lo
+ * vuelve a validar (403).
+ */
+export function canDeleteInspection(status: string, role: string | null | undefined): boolean {
+  if (!role || !INSPECTION_ROLES.includes(role)) return false
+  return status === 'submitted' ? role === 'admin' : true
+}
+
+/** Respuesta de POST /staff/inspections/{id}/delete. */
+export interface InspectionDeleteResult {
+  reportId: string
+  deletedAt: string | null
+  /** Archivos borrados en R2. */
+  r2Objects: number
+}
+
 /** Estado de un elemento. Regular y Malo son novedades: exigen nota y foto. */
 export const INSPECTION_CONDITIONS = [
   { value: 'good', label: 'Bueno' },
