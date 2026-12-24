@@ -50,6 +50,7 @@ function isActive(item: NavItem) {
   if (item.to.includes('?status=inactive')) return route.path === '/propiedades' && route.query.status === 'inactive'
   // El detalle de una recepcion marca la entrada principal
   if (item.to === '/recepciones') return route.path === '/recepciones' || /^\/recepciones\/\d+$/.test(route.path)
+  if (item.to === '/documentos/contratos') return route.path === '/documentos/contratos' || /^\/documentos\/contratos\/\d+$/.test(route.path)
   return route.path === item.to
 }
 </script>

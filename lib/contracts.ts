@@ -12,8 +12,11 @@ import {
   TERM_MIN,
 } from '~/types/contract'
 import type {
+  AdjustmentDirection,
   ContractDetail,
   ContractIdType,
+  ContractOverview,
+  ContractPersonFull,
   ContractListItem,
   ContractPerson,
   ContractProperty,
@@ -27,7 +30,16 @@ import type {
   LeasePersonPayload,
   LeasePreservedFields,
   NameConflict,
+  OverviewLease,
+  OverviewOwner,
+  OwnerAdjustment,
+  OwnerParty,
+  OwnerPayee,
+  OwnerPayout,
+  PayoutStatus,
   PersonKind,
+  RecurringAdjustment,
+  RentChange,
 } from '~/types/contract'
 
 // Reglas copiadas de inmobarco-api/app/contracts/schemas.py. La API sigue
@@ -489,6 +501,31 @@ export function formatCop(value: number): string {
   return copFormat.format(value)
 }
 
+const pctFormat = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 })
+/** Porcentaje que la API manda en puntos: 8.5 → "8,5 %". */
+export function formatPct(points: number | null): string {
+  return points === null ? '—' : `${pctFormat.format(points)} %`
+}
+
+const periodFormat = new Intl.DateTimeFormat('es-CO', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+/** Periodo (dia 1 del mes): "2026-12-01" → "dic 2026". */
+export function formatPeriod(iso: string | null): string {
+  const p = iso ? parseIsoDate(iso.slice(0, 10)) : null
+  return p ? periodFormat.format(new Date(Date.UTC(p[0], p[1] - 1, 1))) : '—'
+}
+
+/** Nombre impreso: nombres y apellidos, o la razon social de una juridica. */
+export function personName(p: Pick<ContractPerson, 'firstNames' | 'lastNames'>): string {
+  return [p.firstNames, p.lastNames].filter(Boolean).join(' ')
+}
+
+/** "CC 1.036.123.456" o "NIT 901.559.457-0". Los documentos de letras van tal cual. */
+export function formatDocument(idType: string | null, idNumber: string | null, checkDigit?: string | null): string {
+  if (!idNumber) return '—'
+  const grouped = /^\d+$/.test(idNumber) ? idNumber.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : idNumber
+  return [idType, grouped + (checkDigit ? `-${checkDigit}` : '')].filter(Boolean).join(' ')
+}
+
 // ---------------------------------------------------------------------------
 // Respuestas
 // ---------------------------------------------------------------------------
@@ -539,6 +576,24 @@ export function normalizePerson(raw: any): ContractPerson {
     email: str(raw.email),
     emergencyContactName: str(raw.emergency_contact_name),
     emergencyContactPhone: str(raw.emergency_contact_phone),
+  }
+}
+
+function numOrNull(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
+
+export function normalizePersonFull(raw: any): ContractPersonFull {
+  return {
+    ...normalizePerson(raw),
+    legalRepresentativeId: numOrNull(raw.legal_representative_id),
+    withholdingPct: numOrNull(raw.withholding_pct),
+    address: str(raw.address),
+    city: str(raw.city),
+    notes: str(raw.notes),
+    isActive: raw.is_active !== false,
   }
 }
 
@@ -631,6 +686,149 @@ export const CONTRACT_STATUS_CLASSES: Record<ContractStatus, string> = {
   auto_renewal: 'bg-amber-100 text-amber-800',
   ending: 'bg-orange-100 text-orange-800',
   terminated: 'bg-harbor-surface-gray text-harbor-black/60',
+}
+
+function list<T>(raw: unknown, map: (r: any) => T): T[] {
+  return Array.isArray(raw) ? raw.filter(Boolean).map(map) : []
+}
+
+function toDirection(v: unknown): AdjustmentDirection {
+  return Number(v) === 1 ? 1 : -1
+}
+
+function normalizeRentChange(r: any): RentChange {
+  return { effectiveFrom: String(r.effective_from ?? ''), amount: Number(r.amount) || 0, notes: str(r.notes) }
+}
+
+function overviewBase(raw: any) {
+  return {
+    id: Number(raw.id),
+    cto: String(raw.cto ?? ''),
+    arrendasoftCode: str(raw.arrendasoft_code),
+    startDate: String(raw.start_date ?? ''),
+    endDate: str(raw.end_date),
+    termMonths: Number(raw.term_months) || 0,
+    status: toStatus(raw.status),
+    currentPeriodEnd: str(raw.current_period_end),
+    daysToPeriodEnd: numOrNull(raw.days_to_period_end),
+    endingNoticeOn: str(raw.ending_notice_on),
+    terminatedOn: str(raw.terminated_on),
+    advisorName: str(raw.advisor_name),
+    notes: str(raw.notes),
+    createdAt: String(raw.created_at ?? ''),
+    updatedAt: str(raw.updated_at),
+    rentHistory: list(raw.rent_history, normalizeRentChange),
+  }
+}
+
+function normalizeOverviewLease(raw: any): OverviewLease {
+  return {
+    ...overviewBase(raw),
+    residentialComplexName: str(raw.residential_complex_name),
+    unitName: str(raw.unit_name),
+    apartment: String(raw.apartment ?? ''),
+    address: str(raw.address),
+    city: str(raw.city),
+    parking: str(raw.parking),
+    storageRoom: str(raw.storage_room),
+    propertyTypeName: str(raw.property_type_name),
+    wasiPropertyId: numOrNull(raw.wasi_property_id),
+    epmContractNumber: str(raw.epm_contract_number),
+    rentAmount: Number(raw.rent_amount) || 0,
+    cutoffDay: Number(raw.cutoff_day) || 0,
+    insurer: String(raw.insurer ?? ''),
+    insuranceStudyNumber: str(raw.insurance_study_number),
+    securityDepositAmount: numOrNull(raw.security_deposit_amount),
+    securityDepositReturnedOn: str(raw.security_deposit_returned_on),
+    createdByName: str(raw.created_by_name),
+    hasDocuments: !!raw.latest_generation,
+    tenant: raw.tenant ? normalizePersonFull(raw.tenant) : null,
+    coDebtors: list(raw.co_debtors, normalizePersonFull),
+  }
+}
+
+function normalizeOwnerParty(r: any): OwnerParty {
+  return { ...normalizePersonFull(r), role: r.role === 'attorney' ? 'attorney' : 'owner' }
+}
+
+function normalizePayee(r: any): OwnerPayee {
+  return {
+    bankAccountId: Number(r.bank_account_id),
+    bank: String(r.bank ?? ''),
+    accountType: String(r.account_type ?? ''),
+    // Texto: puede empezar por cero
+    accountNumber: String(r.account_number ?? ''),
+    sharePct: Number(r.share_pct) || 0,
+    holderName: String(r.holder_name ?? ''),
+    holderIdType: str(r.holder_id_type),
+    holderIdNumber: str(r.holder_id_number),
+  }
+}
+
+function normalizeRecurring(r: any): RecurringAdjustment {
+  return {
+    id: Number(r.id),
+    concept: String(r.concept ?? ''),
+    direction: toDirection(r.direction),
+    description: str(r.description),
+    amount: Number(r.amount) || 0,
+    firstPeriod: String(r.first_period ?? ''),
+    lastPeriod: str(r.last_period),
+    notes: str(r.notes),
+    cancelledAt: str(r.cancelled_at),
+  }
+}
+
+function normalizeAdjustment(r: any): OwnerAdjustment {
+  return {
+    id: Number(r.id),
+    concept: String(r.concept ?? ''),
+    direction: toDirection(r.direction),
+    description: str(r.description),
+    totalAmount: Number(r.total_amount) || 0,
+    installments: Number(r.installments) || 1,
+    installmentsApplied: Number(r.installments_applied) || 0,
+    firstPeriod: String(r.first_period ?? ''),
+    notes: str(r.notes),
+    cancelledAt: str(r.cancelled_at),
+  }
+}
+
+function toPayoutStatus(v: unknown): PayoutStatus {
+  return v === 'closed' || v === 'paid' ? v : 'draft'
+}
+
+function normalizePayout(r: any): OwnerPayout {
+  return {
+    id: Number(r.id),
+    period: String(r.period ?? ''),
+    status: toPayoutStatus(r.status),
+    netAmount: numOrNull(r.net_amount),
+    closedAt: str(r.closed_at),
+    paidAt: str(r.paid_at),
+  }
+}
+
+function normalizeOverviewOwner(raw: any): OverviewOwner {
+  return {
+    ...overviewBase(raw),
+    ownerRentAmount: Number(raw.owner_rent_amount) || 0,
+    commissionPct: Number(raw.commission_pct) || 0,
+    paymentDay: numOrNull(raw.payment_day),
+    gmfExempt: raw.gmf_exempt === true,
+    parties: list(raw.parties, normalizeOwnerParty),
+    payees: list(raw.payees, normalizePayee),
+    recurringAdjustments: list(raw.recurring_adjustments, normalizeRecurring),
+    adjustments: list(raw.adjustments, normalizeAdjustment),
+    payouts: list(raw.payouts, normalizePayout),
+  }
+}
+
+export function normalizeOverview(raw: any): ContractOverview {
+  return {
+    lease: normalizeOverviewLease(raw?.lease ?? {}),
+    owner: raw?.owner ? normalizeOverviewOwner(raw.owner) : null,
+  }
 }
 
 export const DOCUMENT_KIND_LABELS: Record<LeaseDocument['kind'], string> = {

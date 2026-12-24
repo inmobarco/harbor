@@ -3,6 +3,7 @@ import {
   normalizeDetail,
   normalizeDocumentsResult,
   normalizeListItem,
+  normalizeOverview,
   normalizePerson,
   normalizeProperty,
   toContractApiError,
@@ -13,6 +14,7 @@ import type {
   ContractIdType,
   ContractListFilters,
   ContractListItem,
+  ContractOverview,
   ContractPerson,
   ContractProperty,
   LeaseContractPayload,
@@ -115,6 +117,19 @@ export function useContracts() {
   }
 
   /**
+   * Ficha completa, solo lectura: el contrato de arrendatario con los
+   * terceros completos y el de propietario con el mismo CTO (o null). Trae
+   * datos personales y cuentas bancarias: no se guarda fuera de la pagina.
+   */
+  async function getOverview(id: number): Promise<ContractOverview> {
+    try {
+      return normalizeOverview(await apiFetch<any>(`${base()}/staff/contracts/${id}/overview`))
+    } catch (err) {
+      throw toContractApiError(err, 'No se pudo cargar la ficha del contrato')
+    }
+  }
+
+  /**
    * URL de descarga de la ultima generacion. Se piden siempre al hacer clic:
    * vencen a los 15 minutos. Si R2 ya borro los archivos, la API los
    * regenera (2 a 5 s).
@@ -170,6 +185,7 @@ export function useContracts() {
     lookupProperty,
     listContracts,
     getContract,
+    getOverview,
     getDocuments,
     createLease,
     updateLease,

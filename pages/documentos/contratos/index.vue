@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { watchDebounced } from '@vueuse/core'
-import { Download, FilePlus2, Loader2, Pencil, RefreshCw, Search } from 'lucide-vue-next'
+import { Download, Eye, FilePlus2, Loader2, Pencil, RefreshCw, Search } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
@@ -182,6 +182,11 @@ watch(docsOpen, (isOpen, wasOpen) => {
             </td>
             <td class="whitespace-nowrap px-4 py-3 text-right">
               <div class="inline-flex gap-1">
+                <Button variant="ghost" size="sm" as-child>
+                  <NuxtLink :to="`/documentos/contratos/${c.id}`">
+                    <Eye class="h-4 w-4" /> Ver
+                  </NuxtLink>
+                </Button>
                 <Button variant="outline" size="sm" :disabled="!c.hasDocuments" :title="c.hasDocuments ? undefined : 'Sin documentos: se generan desde Corregir'" @click="openDocuments(c)">
                   <Download class="h-4 w-4" /> Descargar
                 </Button>

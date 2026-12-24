@@ -260,3 +260,164 @@ export interface LeaseContractDraft {
    */
   storedPeriod: { startDate: string, termMonths: number, endDate: string | null } | null
 }
+
+// ---------------------------------------------------------------------------
+// Ficha completa (GET /staff/contracts/{id}/overview), solo lectura
+// ---------------------------------------------------------------------------
+
+/** Tercero con todos sus datos guardados (lookup, PATCH y ficha). */
+export interface ContractPersonFull extends ContractPerson {
+  legalRepresentativeId: number | null
+  /** Retencion sobre la comision, en puntos (8.5 = 8,5 %). */
+  withholdingPct: number | null
+  address: string | null
+  city: string | null
+  notes: string | null
+  isActive: boolean
+}
+
+export interface RentChange {
+  effectiveFrom: string
+  amount: number
+  notes: string | null
+}
+
+/** Campos comunes al contrato de arrendatario y al de propietario. */
+interface OverviewContractBase {
+  id: number
+  cto: string
+  arrendasoftCode: string | null
+  startDate: string
+  endDate: string | null
+  termMonths: number
+  status: ContractStatus
+  /** Fin del periodo en curso (tras las renovaciones). null si esta terminado. */
+  currentPeriodEnd: string | null
+  daysToPeriodEnd: number | null
+  endingNoticeOn: string | null
+  terminatedOn: string | null
+  advisorName: string | null
+  notes: string | null
+  createdAt: string
+  updatedAt: string | null
+  rentHistory: RentChange[]
+}
+
+export interface OverviewLease extends OverviewContractBase {
+  residentialComplexName: string | null
+  /** Nombre original de la unidad cuando el conjunto es TEMPORAL o no hay conjunto. */
+  unitName: string | null
+  apartment: string
+  address: string | null
+  city: string | null
+  parking: string | null
+  storageRoom: string | null
+  propertyTypeName: string | null
+  wasiPropertyId: number | null
+  epmContractNumber: string | null
+  rentAmount: number
+  cutoffDay: number
+  insurer: string
+  insuranceStudyNumber: string | null
+  securityDepositAmount: number | null
+  securityDepositReturnedOn: string | null
+  createdByName: string | null
+  /** Tiene al menos una generacion de documentos. */
+  hasDocuments: boolean
+  /** null en importados sin arrendatario. */
+  tenant: ContractPersonFull | null
+  /** Vacio en los importados del Excel. */
+  coDebtors: ContractPersonFull[]
+}
+
+export type OwnerPartyRole = 'owner' | 'attorney'
+
+export interface OwnerParty extends ContractPersonFull {
+  role: OwnerPartyRole
+}
+
+export interface OwnerPayee {
+  bankAccountId: number
+  bank: string
+  accountType: string
+  /** Texto: puede empezar por cero. */
+  accountNumber: string
+  /** En puntos (50 = 50 %). */
+  sharePct: number
+  holderName: string
+  holderIdType: string | null
+  holderIdNumber: string | null
+}
+
+/** -1 descuenta del giro; 1 suma. */
+export type AdjustmentDirection = -1 | 1
+
+/** Descuento fijo mensual. Los periodos son el dia 1 del mes. */
+export interface RecurringAdjustment {
+  id: number
+  concept: string
+  direction: AdjustmentDirection
+  description: string | null
+  amount: number
+  firstPeriod: string
+  /** null: sin fin. */
+  lastPeriod: string | null
+  notes: string | null
+  /** Con fecha: anulado. */
+  cancelledAt: string | null
+}
+
+/** Novedad, en una o varias cuotas. */
+export interface OwnerAdjustment {
+  id: number
+  concept: string
+  direction: AdjustmentDirection
+  description: string | null
+  totalAmount: number
+  installments: number
+  installmentsApplied: number
+  firstPeriod: string
+  notes: string | null
+  cancelledAt: string | null
+}
+
+export type PayoutStatus = 'draft' | 'closed' | 'paid'
+
+export const PAYOUT_STATUS_LABELS: Record<PayoutStatus, string> = {
+  draft: 'Borrador',
+  closed: 'Cerrado',
+  paid: 'Pagado',
+}
+
+export interface OwnerPayout {
+  id: number
+  period: string
+  status: PayoutStatus
+  netAmount: number | null
+  closedAt: string | null
+  paidAt: string | null
+}
+
+export interface OverviewOwner extends OverviewContractBase {
+  ownerRentAmount: number
+  /** En puntos (8.5 = 8,5 %). */
+  commissionPct: number
+  paymentDay: number | null
+  /** Exento de 4×1000. */
+  gmfExempt: boolean
+  parties: OwnerParty[]
+  payees: OwnerPayee[]
+  recurringAdjustments: RecurringAdjustment[]
+  adjustments: OwnerAdjustment[]
+  payouts: OwnerPayout[]
+}
+
+/**
+ * Trae datos personales y cuentas bancarias: vive solo en la pagina (sin
+ * store ni almacenamiento del navegador) y no se escribe en consola.
+ */
+export interface ContractOverview {
+  lease: OverviewLease
+  /** Contrato de propietario con el mismo CTO; null si no hay. */
+  owner: OverviewOwner | null
+}
