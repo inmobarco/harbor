@@ -5,6 +5,7 @@ import { Button } from '~/components/ui/button'
 import {
   CONTRACT_STATUS_CLASSES,
   ContractApiError,
+  computeOwnerPayout,
   formatCop,
   formatDateOnly,
   formatDateTime,
@@ -197,6 +198,21 @@ function directionClass(direction: AdjustmentDirection): string {
 
 const ACCOUNT_TYPE_LABELS: Record<string, string> = { ahorros: 'Ahorros', corriente: 'Corriente' }
 
+// --- Valor a girar (estimado en Harbor, solo consulta) ------------------------
+const payout = computed(() => (owner.value ? computeOwnerPayout(owner.value) : null))
+
+/** Linea con signo, redondeada solo al mostrar. */
+function lineAmount(amount: number): string {
+  if (amount === 0) return formatCop(0)
+  return `${amount < 0 ? '−' : '+'} ${formatCop(Math.abs(amount))}`
+}
+function lineClass(amount: number): string {
+  return amount < 0 ? 'text-harbor-error' : amount > 0 ? 'text-emerald-700' : 'text-harbor-black/50'
+}
+function totalClass(total: number): string {
+  return total < 0 ? 'text-harbor-error' : 'text-harbor-black'
+}
+
 // --- Descargas ---------------------------------------------------------------
 const docsOpen = ref(false)
 </script>
@@ -370,6 +386,68 @@ const docsOpen = ref(false)
             </p>
           </div>
           <p v-else class="text-sm text-harbor-black/50">Sin cuentas registradas.</p>
+        </template>
+      </section>
+
+      <!-- Valor a girar al propietario -->
+      <section class="rounded-xl border border-harbor-gray bg-harbor-pure-white p-5">
+        <div class="mb-3 flex flex-wrap items-baseline gap-2">
+          <h2 class="text-[11px] font-bold uppercase tracking-wide text-harbor-black/40">Valor a girar al propietario</h2>
+          <span v-if="payout" class="text-xs text-harbor-black/50">· {{ formatPeriod(payout.period) }}</span>
+        </div>
+
+        <p v-if="!payout" class="rounded-lg border border-dashed border-harbor-gray px-4 py-6 text-center text-sm text-harbor-black/50">
+          Sin contrato de propietario.
+        </p>
+
+        <template v-else>
+          <div class="overflow-x-auto rounded-lg border border-harbor-gray/70">
+            <table class="w-full text-sm">
+              <tbody>
+                <tr v-for="l in payout.regularLines" :key="l.key" class="border-t border-harbor-gray/60 first:border-t-0">
+                  <td class="px-3 py-2">
+                    {{ l.label }}
+                    <span v-if="l.detail" class="text-xs text-harbor-black/50"> · {{ l.detail }}</span>
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-2 text-right font-mono" :class="lineClass(l.key === 'rent' ? 0 : l.amount)">
+                    {{ l.key === 'rent' ? formatCop(l.amount) : lineAmount(l.amount) }}
+                  </td>
+                </tr>
+                <tr class="border-t border-harbor-gray bg-harbor-surface-gray/50 font-bold">
+                  <td class="px-3 py-2">Valor a girar regular</td>
+                  <td class="whitespace-nowrap px-3 py-2 text-right font-mono" :class="payout.regularTotal === null ? 'text-harbor-black/50' : totalClass(payout.regularTotal)">
+                    {{ payout.regularTotal === null ? '—' : formatCop(payout.regularTotal) }}
+                  </td>
+                </tr>
+                <tr v-for="l in payout.monthLines" :key="l.key" class="border-t border-harbor-gray/60">
+                  <td class="px-3 py-2">
+                    {{ l.label }}
+                    <span v-if="l.detail" class="text-xs text-harbor-black/50"> · {{ l.detail }}</span>
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-2 text-right font-mono" :class="lineClass(l.amount)">{{ lineAmount(l.amount) }}</td>
+                </tr>
+                <tr v-if="!payout.monthLines.length && !payout.settled" class="border-t border-harbor-gray/60">
+                  <td colspan="2" class="px-3 py-2 text-xs text-harbor-black/50">Sin descuentos ni novedades este mes.</td>
+                </tr>
+                <tr class="border-t border-harbor-gray bg-harbor-blue/10 font-bold">
+                  <td class="px-3 py-2">
+                    Valor a girar en {{ formatPeriod(payout.period) }}
+                    <span v-if="payout.settled" class="ml-1 text-xs font-semibold text-harbor-black/60">· giro {{ PAYOUT_STATUS_LABELS[payout.settled.status].toLowerCase() }}</span>
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-2 text-right font-mono" :class="payout.settled ? totalClass(payout.settled.netAmount) : payout.monthTotal === null ? 'text-harbor-black/50' : totalClass(payout.monthTotal)">
+                    {{ payout.settled ? formatCop(payout.settled.netAmount) : payout.monthTotal === null ? '—' : formatCop(payout.monthTotal) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p v-if="payout.monthBlocked" class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800" role="status">{{ payout.monthBlocked }}</p>
+          <p v-if="payout.settled" class="mt-3 text-xs text-harbor-black/50">
+            El valor del mes es el neto del giro registrado; el desglose de arriba es el cálculo regular.
+          </p>
+          <p class="mt-2 text-xs text-harbor-black/40">
+            Cálculo de consulta hecho en Harbor; no se guarda. Los valores se redondean al mostrarlos, así que el total puede diferir en 1 peso de la suma de las líneas.
+          </p>
         </template>
       </section>
 

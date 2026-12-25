@@ -831,6 +831,120 @@ export function normalizeOverview(raw: any): ContractOverview {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Valor a girar al propietario (estimado en Harbor, solo consulta)
+// ---------------------------------------------------------------------------
+// Toda la cuenta vive en computeOwnerPayout: cuando la API entregue el valor,
+// se reemplaza esta funcion y la pagina no cambia.
+
+export const PAYOUT_IVA_RATE = 0.19
+export const PAYOUT_GMF_RATE = 0.004
+
+/** Linea del desglose con signo: negativa descuenta, positiva suma. Sin redondear. */
+export interface PayoutLine {
+  key: string
+  label: string
+  detail: string | null
+  amount: number
+}
+
+export interface OwnerPayoutEstimate {
+  /** Periodo calculado: dia 1 del mes, "2026-12-01". */
+  period: string
+  regularLines: PayoutLine[]
+  /** null si no se puede calcular (ver regularBlocked). */
+  regularTotal: number | null
+  regularBlocked: string | null
+  /** Descuentos fijos y novedades que aplican al periodo. */
+  monthLines: PayoutLine[]
+  /** null si no se puede calcular (ver monthBlocked) o si ya hay giro cerrado. */
+  monthTotal: number | null
+  monthBlocked: string | null
+  /** Giro del periodo cerrado o pagado: su neto reemplaza el calculo. */
+  settled: { status: PayoutStatus, netAmount: number } | null
+}
+
+/** Periodo del mes en curso en Colombia: "2026-12-01". */
+export function currentPeriodBogota(now: Date = new Date()): string {
+  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(now)
+  return `${ymd.slice(0, 7)}-01`
+}
+
+/** Compara periodos por año y mes ("2026-12-01" o "2026-12-01T00:00:00"). */
+function monthKey(iso: string): string {
+  return iso.slice(0, 7)
+}
+
+/**
+ * Valor a girar regular y del periodo. Regular = canon − comision − IVA de la
+ * comision − 4×1000 + retefuente (la retencion que el propietario le practica
+ * a Inmobarco sobre la comision: aumenta el giro). Este mes = regular ±
+ * descuentos fijos vigentes y novedades que empiezan en el periodo.
+ */
+export function computeOwnerPayout(owner: OverviewOwner, period: string = currentPeriodBogota()): OwnerPayoutEstimate {
+  const p = monthKey(period)
+  const rent = owner.ownerRentAmount
+  const commission = rent * owner.commissionPct / 100
+  const iva = commission * PAYOUT_IVA_RATE
+  const gmf = owner.gmfExempt ? 0 : rent * PAYOUT_GMF_RATE
+
+  // Retefuente: la del propietario (role owner). Varios con porcentajes
+  // distintos no tienen una regla definida: no se calcula.
+  const rates = [...new Set(owner.parties.filter(x => x.role === 'owner').map(x => x.withholdingPct ?? 0))]
+  const withholdingPct = rates.length === 1 ? rates[0]! : rates.length === 0 ? 0 : null
+  const regularBlocked = withholdingPct === null
+    ? 'Los propietarios tienen porcentajes de retefuente distintos: no se puede calcular el giro.'
+    : null
+
+  const regularLines: PayoutLine[] = [
+    { key: 'rent', label: 'Canon del propietario', detail: null, amount: rent },
+    { key: 'commission', label: `Comisión ${formatPct(owner.commissionPct)}`, detail: null, amount: -commission },
+    { key: 'iva', label: `IVA de la comisión ${formatPct(PAYOUT_IVA_RATE * 100)}`, detail: null, amount: -iva },
+    { key: 'gmf', label: '4×1000', detail: owner.gmfExempt ? 'Exento' : null, amount: -gmf },
+  ]
+  if (withholdingPct !== null) {
+    regularLines.push({
+      key: 'withholding',
+      label: `Retefuente ${formatPct(withholdingPct)}`,
+      detail: 'Sobre la comisión',
+      amount: commission * withholdingPct / 100,
+    })
+  }
+  const regularTotal = regularBlocked ? null : regularLines.reduce((s, l) => s + l.amount, 0)
+
+  const monthLines: PayoutLine[] = []
+  for (const a of owner.recurringAdjustments) {
+    if (a.cancelledAt) continue
+    if (monthKey(a.firstPeriod) > p) continue
+    if (a.lastPeriod && monthKey(a.lastPeriod) < p) continue
+    monthLines.push({ key: `r-${a.id}`, label: a.concept, detail: a.description, amount: a.direction * a.amount })
+  }
+  // Novedad en cuotas vigente: la API aun no entrega el valor de cada cuota.
+  const multiInstallment = owner.adjustments.some(a =>
+    !a.cancelledAt && a.installments > 1 && monthKey(a.firstPeriod) <= p && a.installmentsApplied < a.installments,
+  )
+  for (const a of owner.adjustments) {
+    if (a.cancelledAt || monthKey(a.firstPeriod) !== p) continue
+    monthLines.push({ key: `a-${a.id}`, label: a.concept, detail: a.description, amount: a.direction * a.totalAmount })
+  }
+
+  const payout = owner.payouts.find(x =>
+    monthKey(x.period) === p && (x.status === 'closed' || x.status === 'paid') && x.netAmount !== null,
+  )
+  const settled = payout ? { status: payout.status, netAmount: payout.netAmount! } : null
+
+  let monthBlocked: string | null = null
+  if (!settled) {
+    if (regularBlocked) monthBlocked = regularBlocked
+    else if (multiInstallment) monthBlocked = 'Hay una novedad en varias cuotas: la API todavía no entrega el valor de cada cuota, así que no se calcula el valor de este mes.'
+  }
+  const monthTotal = settled || monthBlocked || regularTotal === null
+    ? null
+    : regularTotal + monthLines.reduce((s, l) => s + l.amount, 0)
+
+  return { period, regularLines, regularTotal, regularBlocked, monthLines, monthTotal, monthBlocked, settled }
+}
+
 export const DOCUMENT_KIND_LABELS: Record<LeaseDocument['kind'], string> = {
   contract: 'Contrato de arrendamiento',
   cover_letter: 'Carta de presentación',
