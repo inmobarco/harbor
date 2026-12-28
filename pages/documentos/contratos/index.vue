@@ -211,7 +211,7 @@ watch(docsOpen, (isOpen, wasOpen) => {
                 <Button v-if="c.side === 'lease' && c.hasDocuments" variant="outline" size="sm" @click="openDocuments(c)">
                   <Download class="h-4 w-4" /> Descargar
                 </Button>
-                <Button v-if="c.missing && !c.terminatedOn" variant="ghost" size="sm" as-child>
+                <Button v-if="c.missing" variant="ghost" size="sm" as-child>
                   <NuxtLink :to="completeLink(c)"><Link2 class="h-4 w-4" /> {{ c.match ? 'Conectar' : 'Completar' }}</NuxtLink>
                 </Button>
               </div>

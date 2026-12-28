@@ -13,6 +13,7 @@ import type {
   ContractIdType,
   ContractPerson,
   ContractProperty,
+  PartyRole,
   PersonRecord,
   PersonSearchRow,
   PropertyRecord,
@@ -68,9 +69,16 @@ export function useContractRecords() {
     return normalizePerson(await contractRequest(`/staff/persons/${id}`, 'No se pudo actualizar el tercero', { method: 'PATCH', body: changes }))
   }
 
-  /** Por nombre o comienzo del documento, minimo 2 caracteres. POST por la misma razon. */
-  async function searchPersons(q: string, limit: number, offset: number): Promise<PersonSearchRow[]> {
-    const data = await contractRequest<any[]>('/staff/persons/search', 'No se pudieron buscar los terceros', { method: 'POST', body: { q: q.trim(), limit, offset } })
+  /**
+   * Por nombre o comienzo del documento (minimo 2 caracteres); sin texto, todos
+   * en orden alfabetico. role: solo quienes tienen o tuvieron un contrato con
+   * ese papel. Es POST por la misma razon que lookupPerson.
+   */
+  async function searchPersons(q: string, role: PartyRole | null, limit: number, offset: number): Promise<PersonSearchRow[]> {
+    const data = await contractRequest<any[]>('/staff/persons/search', 'No se pudieron buscar los terceros', {
+      method: 'POST',
+      body: { q: q.trim() || null, role, limit, offset },
+    })
     return data.map(p => ({ ...normalizePerson(p), contracts: (p.contracts ?? []).map(normalizePersonContract) }))
   }
 

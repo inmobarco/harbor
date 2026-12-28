@@ -1,76 +1,69 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { watchDebounced } from '@vueuse/core'
 import { Loader2, Search } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { ContractApiError, formatDocument, personName } from '~/lib/contracts'
-import { PARTY_ROLE_LABELS, type PersonSearchRow } from '~/types/contract'
+import { PARTY_ROLE_LABELS, type PartyRole, type PersonSearchRow } from '~/types/contract'
 
-// Terceros: buscador por nombre o documento y registro del elegido. Lo buscado
+// Terceros: lista completa, buscador por nombre o documento y registro del elegido. Lo buscado
 // no va en la URL ni se guarda (Habeas Data).
 
 definePageMeta({ layout: 'default' })
 
-const PAGE = 100
-/** Con un papel elegido se siguen pidiendo paginas hasta juntar estos. */
-const ENOUGH = 20
-const MAX_PAGES = 10
-const TABS = [
-  { key: 'all', label: 'Todos' },
-  { key: 'tenant', label: 'Arrendatarios' },
-  { key: 'owner', label: 'Propietarios' },
-] as const
+const PAGE = 50
+const TABS: { role: PartyRole | null, label: string }[] = [
+  { role: null, label: 'Todos' },
+  { role: 'tenant', label: 'Arrendatarios' },
+  { role: 'owner', label: 'Propietarios' },
+]
 
 const { searchPersons } = useContractRecords()
 
 const q = ref('')
-const tab = ref<typeof TABS[number]['key']>('all')
+const role = ref<PartyRole | null>(null)
 const rows = ref<PersonSearchRow[]>([])
 const hasMore = ref(false)
-const searched = ref(false)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const selectedId = ref<number | null>(null)
+/** La API pide al menos 2 caracteres; sin texto los trae todos. */
+const tooShort = computed(() => q.value.trim().length === 1)
 let seq = 0
 
-/** La API no filtra por papel: se filtra lo encontrado. */
-const matches = (r: PersonSearchRow) => tab.value === 'all' || r.contracts.some(c => c.role === tab.value)
-const visible = computed(() => rows.value.filter(matches))
-
 async function search(append = false) {
-  const text = q.value.trim()
   const current = ++seq
-  if (text.length < 2) {
+  if (tooShort.value) {
     rows.value = []
-    hasMore.value = searched.value = loading.value = false
+    hasMore.value = loading.value = false
+    error.value = null
     return
   }
   loading.value = true
   error.value = null
-  const wanted = (append ? visible.value.length : 0) + ENOUGH
-  let found = append ? rows.value : []
   try {
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const next = await searchPersons(text, PAGE, found.length)
-      if (current !== seq) return
-      found = [...found, ...next]
-      rows.value = found
-      hasMore.value = next.length === PAGE
-      searched.value = true
-      if (!hasMore.value || visible.value.length >= wanted) break
-    }
+    const found = await searchPersons(q.value, role.value, PAGE, append ? rows.value.length : 0)
+    if (current !== seq) return
+    rows.value = append ? [...rows.value, ...found] : found
+    hasMore.value = found.length === PAGE
   } catch (e) {
     if (current === seq) error.value = e instanceof ContractApiError ? e.message : 'No se pudieron buscar los terceros'
   } finally {
     if (current === seq) loading.value = false
   }
 }
+onMounted(() => search())
 watchDebounced(q, () => search(), { debounce: 300 })
 
-watch(tab, () => {
-  if (hasMore.value && visible.value.length < ENOUGH) search(true)
-})
+function choose(next: PartyRole | null) {
+  if (role.value === next) return
+  role.value = next
+  // Otra lista: no se dejan a la vista los del papel anterior
+  rows.value = []
+  hasMore.value = false
+  search()
+}
 
 /** "Arrendatario 1030 · Propietario 1028, 1029". */
 function roles(p: PersonSearchRow): string {
@@ -98,20 +91,20 @@ function roles(p: PersonSearchRow): string {
         <div class="flex gap-1 border-b border-harbor-gray" role="tablist" aria-label="Filtrar terceros">
           <button
             v-for="t in TABS"
-            :key="t.key"
+            :key="t.label"
             type="button"
             role="tab"
-            :aria-selected="tab === t.key"
+            :aria-selected="role === t.role"
             class="-mb-px border-b-2 px-3 py-2 text-sm font-semibold"
-            :class="tab === t.key ? 'border-harbor-blue-dark text-harbor-blue-dark' : 'border-transparent text-harbor-black/60 hover:text-harbor-black'"
-            @click="tab = t.key"
+            :class="role === t.role ? 'border-harbor-blue-dark text-harbor-blue-dark' : 'border-transparent text-harbor-black/60 hover:text-harbor-black'"
+            @click="choose(t.role)"
           >
             {{ t.label }}
           </button>
         </div>
         <ContractsNotice v-if="error" tone="error" :title="error" />
-        <ul v-if="visible.length" class="max-h-[60vh] divide-y divide-harbor-gray/60 overflow-y-auto">
-          <li v-for="p in visible" :key="p.id">
+        <ul v-if="rows.length" class="max-h-[60vh] divide-y divide-harbor-gray/60 overflow-y-auto">
+          <li v-for="p in rows" :key="p.id">
             <button type="button" class="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-harbor-surface-gray/50" :class="p.id === selectedId ? 'bg-harbor-blue/10' : ''" :aria-pressed="p.id === selectedId" @click="selectedId = p.id">
               <span class="block font-semibold text-harbor-black">{{ personName(p) }}</span>
               <span class="block font-mono text-xs text-harbor-black/60">{{ formatDocument(p.idType, p.idNumber, p.idCheckDigit) }}</span>
@@ -119,8 +112,8 @@ function roles(p: PersonSearchRow): string {
             </button>
           </li>
         </ul>
-        <p v-else class="py-6 text-center text-sm text-harbor-black/50">
-          {{ !searched ? 'Escribe al menos 2 letras del nombre o del documento.' : loading ? 'Buscando…' : hasMore ? 'Ninguno entre los primeros. Escribe más o carga más.' : 'Ningún tercero coincide.' }}
+        <p v-else-if="!error" class="py-6 text-center text-sm text-harbor-black/50">
+          {{ tooShort ? 'Escribe al menos 2 caracteres.' : loading ? 'Buscando…' : 'Ningún tercero coincide.' }}
         </p>
         <Button v-if="hasMore" variant="outline" size="sm" :disabled="loading" @click="search(true)">Cargar más</Button>
       </section>
