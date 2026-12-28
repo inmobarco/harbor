@@ -6,6 +6,7 @@ export default {
     './layouts/**/*.vue',
     './pages/**/*.vue',
     './composables/**/*.ts',
+    './lib/**/*.ts',
     './plugins/**/*.ts',
     './app.vue',
   ],

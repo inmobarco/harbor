@@ -34,7 +34,7 @@ const emit = defineEmits<{
   (e: 'saved', person: ContractPerson): void
 }>()
 
-const { updatePerson } = useContracts()
+const { updatePerson } = useContractRecords()
 
 const form = reactive(emptyPersonDraft())
 const saving = ref(false)

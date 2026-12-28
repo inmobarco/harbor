@@ -4,11 +4,11 @@ import { CheckCircle2, Loader2, Pencil, Trash2, UserPlus, X } from 'lucide-vue-n
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
-import { ContractApiError, applyStoredPerson, clearPerson, documentKey } from '~/lib/contracts'
+import { ContractApiError, applyStoredIdentity, applyStoredPerson, clearPerson, documentKey } from '~/lib/contracts'
 import { CONTRACT_ID_TYPES, type ContractPerson, type LeasePersonDraft } from '~/types/contract'
 
 /**
- * Campos de una persona del contrato (arrendatario o codeudor). Edita el
+ * Campos de una persona del contrato (arrendatario, codeudor o propietario). Edita el
  * objeto recibido en su lugar, como los editores de mantenimiento.
  *
  * Al completar tipo y numero de documento busca el tercero guardado
@@ -19,7 +19,7 @@ import { CONTRACT_ID_TYPES, type ContractPerson, type LeasePersonDraft } from '~
 const props = defineProps<{
   person: LeasePersonDraft
   title: string
-  /** Prefijo de las llaves de error: "tenant" o "co_debtors.0". */
+  /** Prefijo de las llaves de error: "tenant", "co_debtors.0" u "owners.0". */
   errorPrefix: string
   /** Prefijo de los id de los inputs, unico en la pagina. */
   idPrefix: string
@@ -28,11 +28,13 @@ const props = defineProps<{
   duplicate?: boolean
   removable?: boolean
   disabled?: boolean
+  /** Propietarios: celular y correo son opcionales. */
+  contactOptional?: boolean
 }>()
 
 const emit = defineEmits<{ (e: 'remove'): void }>()
 
-const { lookupPerson } = useContracts()
+const { lookupPerson } = useContractRecords()
 
 type LookupState = 'idle' | 'loading' | 'found' | 'new' | 'error'
 const lookupState = ref<LookupState>(props.person.storedId ? 'found' : 'idle')
@@ -136,9 +138,7 @@ async function openEdit() {
 
 /** Solo identidad: el contacto que el admin ya escribio en el formulario se respeta. */
 function onEdited(updated: ContractPerson) {
-  const { phone, email, emergencyContactName, emergencyContactPhone } = props.person
-  applyStoredPerson(props.person, updated)
-  Object.assign(props.person, { phone, email, emergencyContactName, emergencyContactPhone })
+  applyStoredIdentity(props.person, updated)
   lastKey = documentKey(props.person)
   lookupState.value = 'found'
 }
@@ -254,7 +254,7 @@ const personError = computed(() => props.errors[props.errorPrefix])
         </span>
       </div>
       <p v-else-if="lookupState === 'new'" class="col-span-6 flex items-center gap-1.5 text-xs text-harbor-black/50">
-        <UserPlus class="h-3.5 w-3.5" /> Tercero nuevo: se registra al elaborar el contrato.
+        <UserPlus class="h-3.5 w-3.5" /> Tercero nuevo: se registra al guardar el contrato.
       </p>
       <p v-if="lookupError" class="col-span-6 flex items-center gap-2 text-xs text-harbor-error">
         {{ lookupError }}
@@ -273,12 +273,12 @@ const personError = computed(() => props.errors[props.errorPrefix])
       </div>
 
       <div class="col-span-2 space-y-1.5">
-        <Label :for="id('phone')" class="text-xs font-semibold text-harbor-black/70">Celular *</Label>
+        <Label :for="id('phone')" class="text-xs font-semibold text-harbor-black/70">Celular{{ contactOptional ? '' : ' *' }}</Label>
         <Input :id="id('phone')" v-model="person.phone" type="tel" autocomplete="off" class="font-mono" placeholder="3001234567" :class="inputClass('phone')" />
         <p v-if="err('phone')" class="text-xs text-harbor-error">{{ err('phone') }}</p>
       </div>
       <div class="col-span-4 space-y-1.5">
-        <Label :for="id('email')" class="text-xs font-semibold text-harbor-black/70">Correo *</Label>
+        <Label :for="id('email')" class="text-xs font-semibold text-harbor-black/70">Correo{{ contactOptional ? '' : ' *' }}</Label>
         <Input :id="id('email')" v-model="person.email" type="email" autocomplete="off" :class="inputClass('email')" />
         <p v-if="err('email')" class="text-xs text-harbor-error">{{ err('email') }}</p>
       </div>

@@ -1,0 +1,11 @@
+// Contratos: reglas, formatos y lectura de la API. Se importa de '~/lib/contracts'.
+export * from './errors'
+export * from './format'
+export * from './lease'
+export * from './list'
+export * from './overview'
+export * from './owner'
+export * from './people'
+export * from './present'
+export * from './property'
+export * from './rules'
