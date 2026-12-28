@@ -102,6 +102,7 @@ Cada composable encapsula la comunicación con una fuente de datos:
 
 ### Layout
 - `layouts/default.vue` → AppShell con sidebar fija a la izquierda + topbar
+- `components/layout/AppSidebar.vue` → secciones en `allSections`; las subsecciones van en `children` y se pliegan (una sola abierta a la vez, la de la ruta actual al navegar)
 - `layouts/auth.vue` → Layout limpio centrado para login
 
 ## Convenciones de código
