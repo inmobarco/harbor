@@ -534,7 +534,14 @@ watch(id, () => {
         :busy="actionBusy"
         :error="actionError"
         @confirm="confirmAction"
-      />
+      >
+        <ContractsNotice v-if="action?.type === 'close'" tone="info" title="Esto no termina el contrato.">
+          <p>
+            La terminación se registra en su ficha<template v-if="r.contractId">:
+              <NuxtLink :to="`/documentos/contratos/${r.contractId}`" target="_blank" class="font-bold underline">abrir la ficha del CTO {{ r.contractNumber }}</NuxtLink></template>.
+          </p>
+        </ContractsNotice>
+      </ReceptionsActionDialog>
     </template>
   </div>
 </template>

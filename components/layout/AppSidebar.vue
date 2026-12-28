@@ -36,6 +36,9 @@ const allNavItems: NavItem[] = [
   { label: 'Documentos', icon: 'FileText', to: '/documentos', roles: CONTRACT_ROLES },
   { label: 'Contratos elaborados', icon: null, to: '/documentos/contratos', sub: true, roles: CONTRACT_ROLES },
   { label: 'Elaborar contrato', icon: null, to: '/documentos/elaborar-contrato', sub: true, roles: CONTRACT_ROLES },
+  { label: 'Terceros', icon: null, to: '/documentos/terceros', sub: true, roles: CONTRACT_ROLES },
+  { label: 'Inmuebles', icon: null, to: '/documentos/inmuebles', sub: true, roles: CONTRACT_ROLES },
+  { label: 'IPC', icon: null, to: '/documentos/ipc', sub: true, roles: CONTRACT_ROLES },
   // Entregas: recepcion de inmueble (pre-liquidacion y liquidacion definitiva)
   { label: 'Recepciones', icon: 'ClipboardCheck', to: '/recepciones', roles: RECEPTION_ROLES },
   { label: 'Nueva recepción', icon: null, to: '/recepciones/nueva', sub: true, roles: RECEPTION_ROLES },

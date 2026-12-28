@@ -1,34 +1,34 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { watchDebounced } from '@vueuse/core'
-import { Download, Eye, FilePlus2, Loader2, Pencil, RefreshCw, Search } from 'lucide-vue-next'
+import { Ban, Download, Eye, FilePlus2, Link2, Loader2, RefreshCw, Search } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { CONTRACT_STATUS_CLASSES, ContractApiError, formatDateOnly, formatDateTime } from '~/lib/contracts'
 import {
-  CONTRACTS_PAGE_SIZE,
+  CONTRACT_SIDE_LABELS,
   CONTRACT_STATUS_LABELS,
   type ContractListFilters,
   type ContractListItem,
 } from '~/types/contract'
 
-// Contratos de arrendatario elaborados en Harbor, del mas reciente al mas
-// antiguo. Del arrendatario solo se muestra el nombre: documento, celular y
-// correo se ven unicamente al corregir.
+// Lista continua de contratos, del mas reciente al mas antiguo. Cada fila abre
+// la ficha con sus dos lados. Un propietario sin arrendatario vigente tiene su
+// propia fila. Solo se muestran nombres: los demas datos personales, en la ficha.
 
 definePageMeta({ layout: 'default' })
 
-const { listContracts } = useContracts()
+const { openFeed } = useContracts()
 
-const filters = reactive<ContractListFilters>({ q: '', from: '', to: '' })
+const filters = reactive<ContractListFilters>({ q: '', from: '', to: '', onlyPartial: false, onHold: false })
 const items = ref<ContractListItem[]>([])
 const loading = ref(false)
 const loadingMore = ref(false)
 const error = ref<string | null>(null)
-/** Sin total en la API: hay mas mientras la pagina venga llena. */
 const hasMore = ref(false)
 let requestSeq = 0
+let feed = openFeed(filters)
 
 const rangeInvalid = computed(() => !!filters.from && !!filters.to && filters.from > filters.to)
 
@@ -39,11 +39,11 @@ async function load(append = false) {
   else loading.value = true
   error.value = null
   try {
-    const offset = append ? items.value.length : 0
-    const page = await listContracts(filters, CONTRACTS_PAGE_SIZE, offset)
+    if (!append) feed = openFeed(filters)
+    const page = await feed.next()
     if (seq !== requestSeq) return
-    items.value = append ? [...items.value, ...page] : page
-    hasMore.value = page.length === CONTRACTS_PAGE_SIZE
+    items.value = append ? [...items.value, ...page.rows] : page.rows
+    hasMore.value = page.hasMore
   } catch (e) {
     if (seq !== requestSeq) return
     error.value = e instanceof ContractApiError ? e.message : 'No se pudieron cargar los contratos'
@@ -57,13 +57,18 @@ async function load(append = false) {
 
 onMounted(() => load())
 watchDebounced(() => filters.q, () => load(), { debounce: 350 })
-watch(() => [filters.from, filters.to], () => load())
+watch(() => [filters.from, filters.to, filters.onlyPartial, filters.onHold], () => load())
 
 function clearFilters() {
-  Object.assign(filters, { q: '', from: '', to: '' })
+  Object.assign(filters, { q: '', from: '', to: '', onlyPartial: false, onHold: false })
 }
 
-const hasFilters = computed(() => !!(filters.q || filters.from || filters.to))
+const hasFilters = computed(() => !!(filters.q || filters.from || filters.to || filters.onlyPartial || filters.onHold))
+
+/** Crear el lado que falta, o conectarlo si ya existe. */
+function completeLink(c: ContractListItem) {
+  return { path: '/documentos/elaborar-contrato', query: { lado: c.missing === 'owner' ? 'propietario' : 'arrendatario', completa: c.id } }
+}
 
 // --- Descargas ---------------------------------------------------------------
 const docsOpen = ref(false)
@@ -86,7 +91,7 @@ watch(docsOpen, (isOpen, wasOpen) => {
       <div>
         <p class="text-xs font-semibold uppercase tracking-wide text-harbor-black/40">Documentos</p>
         <h1 class="text-2xl font-bold text-harbor-black">Contratos elaborados</h1>
-        <p class="mt-0.5 text-sm text-harbor-black/50">Contratos de arrendatario, del más reciente al más antiguo.</p>
+        <p class="mt-0.5 text-sm text-harbor-black/50">Del más reciente al más antiguo. La ficha muestra la parte propietaria y la arrendataria.</p>
       </div>
       <div class="flex gap-2">
         <Button variant="outline" size="sm" :disabled="loading || rangeInvalid" @click="load()">
@@ -116,13 +121,17 @@ watch(docsOpen, (isOpen, wasOpen) => {
         <Label for="ct-to" class="text-xs font-semibold text-harbor-black/70">Hasta</Label>
         <Input id="ct-to" v-model="filters.to" type="date" :class="rangeInvalid ? 'border-harbor-error' : ''" />
       </div>
+      <div class="flex flex-col gap-1.5 pb-1 text-sm text-harbor-black">
+        <label class="flex items-center gap-2"><input v-model="filters.onlyPartial" type="checkbox" class="h-4 w-4 accent-harbor-blue-dark"> Solo parciales</label>
+        <label class="flex items-center gap-2"><input v-model="filters.onHold" type="checkbox" class="h-4 w-4 accent-harbor-blue-dark"> Solo «No pagar»</label>
+      </div>
       <Button v-if="hasFilters" variant="ghost" size="sm" @click="clearFilters">Limpiar</Button>
       <p v-if="rangeInvalid" class="w-full text-xs text-harbor-error">La fecha inicial es posterior a la final.</p>
     </div>
 
     <div
       v-if="error"
-      class="rounded-xl border border-harbor-error/30 bg-harbor-error/5 px-4 py-3 text-sm text-harbor-error"
+      class="rounded-xl border border-harbor-error/30 bg-harbor-error/5 px-3 py-3 text-sm text-harbor-error"
       role="alert"
     >
       {{ error }}
@@ -133,15 +142,15 @@ watch(docsOpen, (isOpen, wasOpen) => {
       <table class="w-full text-sm">
         <thead class="border-b border-harbor-gray bg-harbor-surface-gray/50 text-left text-[11px] font-bold uppercase tracking-wide text-harbor-black/50">
           <tr>
-            <th class="px-4 py-3">CTO</th>
-            <th class="px-4 py-3">Conjunto</th>
-            <th class="px-4 py-3">Apto</th>
-            <th class="px-4 py-3">Arrendatario</th>
-            <th class="px-4 py-3">Inicio</th>
-            <th class="px-4 py-3">Estado</th>
-            <th class="px-4 py-3">Elaborado</th>
-            <th class="px-4 py-3">Archivos</th>
-            <th class="px-4 py-3 text-right">Acciones</th>
+            <th class="px-3 py-3">CTO</th>
+            <th class="px-3 py-3">Conjunto</th>
+            <th class="px-3 py-3">Apto</th>
+            <th class="px-3 py-3">Arrendatario o propietario</th>
+            <th class="px-3 py-3">Inicio</th>
+            <th class="px-3 py-3">Estado</th>
+            <th class="px-3 py-3">Elaborado</th>
+            <th class="px-3 py-3">Archivos</th>
+            <th class="px-3 py-3 text-right">Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -157,43 +166,53 @@ watch(docsOpen, (isOpen, wasOpen) => {
           </tr>
           <tr
             v-for="c in items"
-            :key="c.id"
+            :key="`${c.side}-${c.id}`"
             class="border-b border-harbor-gray/60 last:border-0 hover:bg-harbor-surface-gray/30"
             :class="{ 'opacity-60': loading }"
           >
-            <td class="whitespace-nowrap px-4 py-3 font-mono font-bold text-harbor-black">{{ c.cto }}</td>
-            <td class="px-4 py-3 text-harbor-black">{{ c.residentialComplexName ?? '—' }}</td>
-            <td class="whitespace-nowrap px-4 py-3 font-mono">{{ c.apartment }}</td>
-            <td class="px-4 py-3">{{ c.tenantName ?? '—' }}</td>
-            <td class="whitespace-nowrap px-4 py-3">{{ formatDateOnly(c.startDate) }}</td>
-            <td class="whitespace-nowrap px-4 py-3">
-              <span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="CONTRACT_STATUS_CLASSES[c.status]">
-                {{ CONTRACT_STATUS_LABELS[c.status] }}
-              </span>
+            <td class="whitespace-nowrap px-3 py-3 font-mono font-bold text-harbor-black">{{ c.cto }}</td>
+            <td class="px-3 py-3 text-harbor-black">{{ c.residentialComplexName ?? '—' }}</td>
+            <td class="whitespace-nowrap px-3 py-3 font-mono">{{ c.apartment }}</td>
+            <td class="px-3 py-3">
+              <p>{{ c.partyName ?? '—' }}</p>
+              <p v-if="c.side === 'owner'" class="text-xs text-harbor-black/50">{{ CONTRACT_SIDE_LABELS.owner }}</p>
             </td>
-            <td class="px-4 py-3">
-              <p class="whitespace-nowrap">{{ formatDateTime(c.createdAt) }}</p>
+            <td class="whitespace-nowrap px-3 py-3">{{ formatDateOnly(c.startDate) }}</td>
+            <td class="px-3 py-3">
+              <div class="flex flex-col items-start gap-1 whitespace-nowrap">
+                <span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="CONTRACT_STATUS_CLASSES[c.status]">
+                  {{ CONTRACT_STATUS_LABELS[c.status] }}
+                </span>
+                <span v-if="c.missing" class="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                  Falta {{ CONTRACT_SIDE_LABELS[c.missing].toLowerCase() }}
+                </span>
+                <span v-if="c.paymentHold" class="inline-flex items-center gap-1 rounded-full bg-harbor-error/10 px-2 py-0.5 text-xs font-semibold text-harbor-error" :title="c.paymentHold">
+                  <Ban class="h-3 w-3" /> No pagar
+                </span>
+              </div>
+            </td>
+            <td class="px-3 py-3">
+              <p>{{ formatDateTime(c.createdAt) }}</p>
               <p v-if="c.createdByName" class="text-xs text-harbor-black/50">{{ c.createdByName }}</p>
             </td>
-            <td class="whitespace-nowrap px-4 py-3 text-xs">
-              <span v-if="!c.hasDocuments" class="text-harbor-black/50" title="Se generan desde Corregir">Sin generar</span>
+            <td class="whitespace-nowrap px-3 py-3 text-xs">
+              <span v-if="c.hasDocuments === null || c.side === 'owner'" class="text-harbor-black/50">—</span>
+              <span v-else-if="!c.hasDocuments" class="text-harbor-black/50" title="Se generan desde la ficha">Sin generar</span>
               <span v-else-if="c.filesAvailable" class="font-semibold text-emerald-700">Vigentes</span>
               <span v-else class="text-harbor-black/50" title="Se generan de nuevo al descargar (unos segundos)">Se regeneran</span>
             </td>
-            <td class="whitespace-nowrap px-4 py-3 text-right">
+            <td class="whitespace-nowrap px-3 py-3 text-right">
               <div class="inline-flex gap-1">
                 <Button variant="ghost" size="sm" as-child>
                   <NuxtLink :to="`/documentos/contratos/${c.id}`">
                     <Eye class="h-4 w-4" /> Ver
                   </NuxtLink>
                 </Button>
-                <Button variant="outline" size="sm" :disabled="!c.hasDocuments" :title="c.hasDocuments ? undefined : 'Sin documentos: se generan desde Corregir'" @click="openDocuments(c)">
+                <Button v-if="c.side === 'lease' && c.hasDocuments" variant="outline" size="sm" @click="openDocuments(c)">
                   <Download class="h-4 w-4" /> Descargar
                 </Button>
-                <Button variant="ghost" size="sm" as-child>
-                  <NuxtLink :to="{ path: '/documentos/elaborar-contrato', query: { id: c.id } }">
-                    <Pencil class="h-4 w-4" /> Corregir
-                  </NuxtLink>
+                <Button v-if="c.missing && !c.terminatedOn" variant="ghost" size="sm" as-child>
+                  <NuxtLink :to="completeLink(c)"><Link2 class="h-4 w-4" /> {{ c.match ? 'Conectar' : 'Completar' }}</NuxtLink>
                 </Button>
               </div>
             </td>

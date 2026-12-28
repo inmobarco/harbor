@@ -11,7 +11,7 @@ export type ContractIdType = typeof CONTRACT_ID_TYPES[number]
 
 export type PersonKind = 'natural' | 'legal'
 
-/** Dia de pago de un contrato nuevo. Al corregir se acepta de 1 a 31 (importados). */
+/** Dia de pago de un arrendatario nuevo. Al editar se acepta de 1 a 31 (importados). */
 export const CONTRACT_CUTOFF_DAYS = [10, 20, 30] as const
 export const CUTOFF_DAY_MIN = 1
 export const CUTOFF_DAY_MAX = 31
@@ -21,7 +21,7 @@ export const RENT_MAX = 50_000_000
 export const TERM_MIN = 1
 export const TERM_MAX = 60
 export const MAX_CO_DEBTORS = 3
-/** Un contrato nuevo lleva al menos un codeudor; al corregir pueden quedar 0. */
+/** Un contrato nuevo lleva al menos un codeudor; al editar pueden quedar 0. */
 export const MIN_CO_DEBTORS_NEW = 1
 /** La API avisa (sin bloquear) si el inicio esta a mas de estos dias de hoy. */
 export const START_WARN_DAYS = 60
@@ -29,7 +29,7 @@ export const START_WARN_DAYS = 60
 export const CONTRACTS_PAGE_SIZE = 50
 
 // ---------------------------------------------------------------------------
-// Cuerpo del POST / PUT
+// Cuerpo del POST
 // ---------------------------------------------------------------------------
 
 /** Arrendatario o codeudor: los dos llevan los mismos campos. */
@@ -44,48 +44,6 @@ export interface LeasePersonPayload {
   email: string
   emergency_contact_name?: string | null
   emergency_contact_phone?: string | null
-}
-
-/** Los enteros van null si el campo quedo vacio: la API responde 422 con su loc. */
-export interface LeaseContractPayload {
-  contract_number: string
-  contract_suffix: string
-  residential_complex_id: number | null
-  apartment: string
-  /** Solo si la direccion es distinta de la del conjunto; si no, null. */
-  address_override: string | null
-  parking: string
-  storage_room: string
-  rent_amount: number | null
-  insurer: string
-  insurance_study_number: string
-  start_date: string
-  term_months: number | null
-  cutoff_day: number | null
-  tenant: LeasePersonPayload
-  co_debtors: LeasePersonPayload[]
-}
-
-/**
- * Campos que el PUT reescribe y el formulario no muestra (vienen de los
- * contratos importados). Se devuelven tal como los trajo el detalle: omitirlos
- * los borraria.
- */
-export interface LeasePreservedFields {
-  property_type_id: number | null
-  advisor_user_id: number | null
-  arrendasoft_code: string | null
-  notes: string | null
-  security_deposit_amount: number | null
-  security_deposit_returned_on: string | null
-  ending_notice_on: string | null
-  terminated_on: string | null
-}
-
-/** Cuerpo del PUT /staff/contracts/{id}/lease: solo guarda, no genera documentos. */
-export interface LeaseContractUpdatePayload extends LeaseContractPayload, LeasePreservedFields {
-  /** Fin guardado de un importado que no sigue inicio + plazo; null: lo calcula la API. */
-  end_date: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -153,62 +111,64 @@ export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
   terminated: 'Terminado',
 }
 
-/** Fila de GET /staff/contracts. Del arrendatario solo viene el nombre. */
-export interface ContractListItem {
+export type ContractSide = 'lease' | 'owner'
+
+export const CONTRACT_SIDE_LABELS: Record<ContractSide, string> = {
+  lease: 'Arrendatario',
+  owner: 'Propietario',
+}
+
+/** Contrato del otro lado con el mismo numero, sin conectar. */
+export interface PartialMatch {
   id: number
   cto: string
+  sameProperty: boolean
+}
+
+/**
+ * Fila del listado de contratos. Une GET /staff/contracts (arrendatarios), los
+ * de propietario sin arrendatario vigente (GET /staff/owner-contracts) y los
+ * parciales (GET /staff/contracts/partial). Solo trae nombres, sin documentos.
+ */
+export interface ContractListItem {
+  id: number
+  /** De que lado es el contrato de esta fila. */
+  side: ContractSide
+  cto: string
+  contractNumber: string
   residentialComplexName: string | null
   apartment: string
   startDate: string
   endDate: string | null
   status: ContractStatus
-  tenantName: string | null
+  terminatedOn: string | null
+  /** Arrendatario o propietario, segun side. */
+  partyName: string | null
+  /** Lado que falta en un contrato vigente; null si esta completo. */
+  missing: ContractSide | null
+  /** Motivo de "No pagar" del propietario, o null. */
+  paymentHold: string | null
   createdByName: string | null
   createdAt: string
-  /** Tiene al menos una generacion. Los importados pueden no tener documentos. */
-  hasDocuments: boolean
+  /** null: la consulta de parciales no lo dice. */
+  hasDocuments: boolean | null
   filesAvailable: boolean
+  /** Solo en la consulta de parciales. */
+  match: PartialMatch | null
 }
 
 export interface ContractListFilters {
   q: string
   from: string
   to: string
-}
-
-/** GET /staff/contracts/{id}: el cuerpo del POST mas ids y estado. */
-export interface ContractDetail {
-  id: number
-  cto: string
-  contractNumber: string
-  contractSuffix: string
-  /** null en una casa importada sin conjunto (va por unitName). */
-  residentialComplexId: number | null
-  residentialComplexName: string | null
-  unitName: string | null
-  apartment: string
-  address: string | null
-  addressOverride: string | null
-  parking: string | null
-  storageRoom: string | null
-  rentAmount: number
-  insurer: string
-  insuranceStudyNumber: string | null
-  startDate: string
-  endDate: string | null
-  termMonths: number
-  cutoffDay: number
-  status: ContractStatus
-  tenant: ContractPerson | null
-  coDebtors: ContractPerson[]
-  preserved: LeasePreservedFields
-  latestGeneration: { id: number, createdAt: string, filesAvailable: boolean } | null
+  onlyPartial: boolean
+  onHold: boolean
 }
 
 /** Un elemento de detail.persons en el 409 person_name_mismatch. */
 export interface NameConflict {
-  role: 'tenant' | 'co_debtor'
-  /** 1 para el arrendatario; 1..3 para los codeudores, en orden. */
+  role: 'tenant' | 'co_debtor' | 'owner'
+  /** Posicion en su lista, desde 1. */
   position: number
   submitted: { firstNames: string, lastNames: string | null }
   stored: ContractPerson
@@ -252,17 +212,14 @@ export interface LeaseContractDraft {
   cutoffDay: string
   tenant: LeasePersonDraft
   coDebtors: LeasePersonDraft[]
-  /** Solo al corregir: lo que el PUT reescribe y el formulario no muestra. */
-  preserved: LeasePreservedFields | null
-  /**
-   * Solo al corregir: inicio, plazo y fin guardados. Si el fin no sigue la
-   * regla (importados), se conserva mientras no cambien inicio ni plazo.
-   */
-  storedPeriod: { startDate: string, termMonths: number, endDate: string | null } | null
+  withholdingPct: string
+  advisorUserId: string
+  arrendasoftCode: string
+  notes: string
 }
 
 // ---------------------------------------------------------------------------
-// Ficha completa (GET /staff/contracts/{id}/overview), solo lectura
+// Ficha completa (GET /staff/contracts/{id}/overview)
 // ---------------------------------------------------------------------------
 
 /** Tercero con todos sus datos guardados (lookup, PATCH y ficha). */
@@ -282,10 +239,52 @@ export interface RentChange {
   notes: string | null
 }
 
+export type IncreaseMode = 'ipc' | 'manual'
+
+/** Renovacion registrada: extiende el fin y agrega un canon. */
+export interface ContractRenewal {
+  id: number
+  periodStart: string
+  periodEnd: string
+  months: number
+  previousEndDate: string
+  increaseMode: IncreaseMode
+  increasePct: number
+  indexYear: number | null
+  previousRent: number
+  rentAmount: number
+  notes: string | null
+  createdByName: string | null
+  createdAt: string
+  cancelledAt: string | null
+}
+
+/** Lo que la API propone al renovar. */
+export interface NextRenewal {
+  startDate: string
+  months: number
+  endDate: string
+  baseRentAmount: number
+  indexYear: number
+  /** null: el IPC de ese año no se ha registrado. */
+  indexPct: number | null
+}
+
 /** Campos comunes al contrato de arrendatario y al de propietario. */
-interface OverviewContractBase {
+export interface OverviewContractBase {
   id: number
   cto: string
+  /** El numero es el mismo en los dos lados; el sufijo es de cada uno. */
+  contractNumber: string
+  contractSuffix: string
+  propertyId: number
+  residentialComplexId: number | null
+  residentialComplexName: string | null
+  /** Nombre original de la unidad cuando el conjunto es TEMPORAL o no hay conjunto. */
+  unitName: string | null
+  apartment: string
+  address: string | null
+  city: string | null
   arrendasoftCode: string | null
   startDate: string
   endDate: string | null
@@ -296,25 +295,31 @@ interface OverviewContractBase {
   daysToPeriodEnd: number | null
   endingNoticeOn: string | null
   terminatedOn: string | null
+  advisorUserId: number | null
   advisorName: string | null
   notes: string | null
   createdAt: string
   updatedAt: string | null
   rentHistory: RentChange[]
+  renewals: ContractRenewal[]
+  /** null si el contrato tiene fecha de terminacion. */
+  nextRenewal: NextRenewal | null
+  recurringAdjustments: RecurringAdjustment[]
+}
+
+/** Lo que paga el arrendatario este mes, calculado por la API. */
+export interface LeasePayment {
+  period: string
+  rentAmount: number
+  withholdingPct: number
+  withholdingAmount: number
+  /** Descuentos y cobros del mes, con signo. */
+  adjustmentsAmount: number
+  netAmount: number
 }
 
 export interface OverviewLease extends OverviewContractBase {
-  residentialComplexName: string | null
-  /** Nombre original de la unidad cuando el conjunto es TEMPORAL o no hay conjunto. */
-  unitName: string | null
-  apartment: string
-  address: string | null
-  city: string | null
-  parking: string | null
-  storageRoom: string | null
-  propertyTypeName: string | null
-  wasiPropertyId: number | null
-  epmContractNumber: string | null
+  ownerContractId: number | null
   rentAmount: number
   cutoffDay: number
   insurer: string
@@ -322,8 +327,9 @@ export interface OverviewLease extends OverviewContractBase {
   securityDepositAmount: number | null
   securityDepositReturnedOn: string | null
   createdByName: string | null
-  /** Tiene al menos una generacion de documentos. */
-  hasDocuments: boolean
+  /** Ultima generacion de documentos, o null. */
+  latestGeneration: { id: number, createdAt: string, filesAvailable: boolean } | null
+  payment: LeasePayment | null
   /** null en importados sin arrendatario. */
   tenant: ContractPersonFull | null
   /** Vacio en los importados del Excel. */
@@ -344,6 +350,7 @@ export interface OwnerPayee {
   accountNumber: string
   /** En puntos (50 = 50 %). */
   sharePct: number
+  holderId: number
   holderName: string
   holderIdType: string | null
   holderIdNumber: string | null
@@ -352,9 +359,10 @@ export interface OwnerPayee {
 /** -1 descuenta del giro; 1 suma. */
 export type AdjustmentDirection = -1 | 1
 
-/** Descuento fijo mensual. Los periodos son el dia 1 del mes. */
+/** Descuento o cobro mensual de un lado. Los periodos son el dia 1 del mes. */
 export interface RecurringAdjustment {
   id: number
+  conceptId: number
   concept: string
   direction: AdjustmentDirection
   description: string | null
@@ -362,6 +370,8 @@ export interface RecurringAdjustment {
   firstPeriod: string
   /** null: sin fin. */
   lastPeriod: string | null
+  /** Cuantos meses dura; null: sin fin. */
+  months: number | null
   notes: string | null
   /** Con fecha: anulado. */
   cancelledAt: string | null
@@ -381,21 +391,72 @@ export interface OwnerAdjustment {
   cancelledAt: string | null
 }
 
-export type PayoutStatus = 'draft' | 'closed' | 'paid'
+export type PayoutStatus = 'draft' | 'closed' | 'paid' | 'cancelled'
 
 export const PAYOUT_STATUS_LABELS: Record<PayoutStatus, string> = {
   draft: 'Borrador',
   closed: 'Cerrado',
   paid: 'Pagado',
+  cancelled: 'Anulado',
 }
 
 export interface OwnerPayout {
   id: number
   period: string
   status: PayoutStatus
+  /** Lo calculado al marcarlo pagado. */
   netAmount: number | null
+  /** Lo que se giro. */
+  paidAmount: number | null
+  paidOn: string | null
+  paidByName: string | null
+  notes: string | null
   closedAt: string | null
   paidAt: string | null
+  cancelledAt: string | null
+}
+
+/** Giro de un mes, calculado por la API. Los valores ya vienen redondeados. */
+export interface PayoutCalculation {
+  period: string
+  rentAmount: number
+  /** Comision, IVA y 4x1000 restan; la retencion suma. */
+  commissionAmount: number
+  commissionVatAmount: number
+  gmfAmount: number
+  withholdingPct: number
+  withholdingAmount: number
+  /** Descuentos fijos vigentes, con signo. */
+  recurringAmount: number
+  regularNetAmount: number
+  /** Novedades pendientes hasta este mes, con signo. */
+  adjustmentsAmount: number
+  netAmount: number
+  /** El registro, si ese mes ya se marco pagado. */
+  paid: OwnerPayout | null
+  /** Solo en GET …/payout. */
+  warnings: string[]
+}
+
+/** Marca "No pagar" del contrato de propietario. */
+export interface PaymentHold {
+  id: number
+  reason: string
+  placedAt: string
+  placedByName: string | null
+  releasedAt: string | null
+  releasedByName: string | null
+  releaseNotes: string | null
+}
+
+/** Arrendatario que ha tenido un contrato de propietario. */
+export interface OwnerLeaseRef {
+  id: number
+  cto: string
+  startDate: string
+  endDate: string | null
+  status: ContractStatus
+  terminatedOn: string | null
 }
 
 export interface OverviewOwner extends OverviewContractBase {
@@ -407,9 +468,14 @@ export interface OverviewOwner extends OverviewContractBase {
   gmfExempt: boolean
   parties: OwnerParty[]
   payees: OwnerPayee[]
-  recurringAdjustments: RecurringAdjustment[]
   adjustments: OwnerAdjustment[]
   payouts: OwnerPayout[]
+  lastPayout: OwnerPayout | null
+  /** Giro calculado del mes en curso. */
+  payout: PayoutCalculation | null
+  paymentHold: PaymentHold | null
+  paymentHolds: PaymentHold[]
+  leases: OwnerLeaseRef[]
 }
 
 /**
@@ -417,7 +483,191 @@ export interface OverviewOwner extends OverviewContractBase {
  * store ni almacenamiento del navegador) y no se escribe en consola.
  */
 export interface ContractOverview {
-  lease: OverviewLease
-  /** Contrato de propietario con el mismo CTO; null si no hay. */
+  /** null: el propietario no ha tenido arrendatario. */
+  lease: OverviewLease | null
+  /** Contrato de propietario conectado; null si no hay. */
   owner: OverviewOwner | null
+}
+
+// ---------------------------------------------------------------------------
+// Inmuebles, cuentas y contrato de propietario
+// ---------------------------------------------------------------------------
+
+export interface ContractRef {
+  id: number
+  cto: string
+  side: ContractSide
+  terminatedOn: string | null
+}
+
+/** Inmueble con los contratos que lo usan (GET /staff/properties). */
+export interface PropertyRecord {
+  id: number
+  residentialComplexId: number | null
+  residentialComplexName: string | null
+  unitName: string | null
+  apartment: string
+  address: string | null
+  city: string | null
+  parking: string | null
+  storageRoom: string | null
+  epmContractNumber: string | null
+  propertyTypeId: number | null
+  propertyTypeName: string | null
+  wasiPropertyId: number | null
+  contracts: ContractRef[]
+}
+
+export type AccountType = 'ahorros' | 'corriente'
+
+export const ACCOUNT_TYPE_LABELS: Record<string, string> = { ahorros: 'Ahorros', corriente: 'Corriente' }
+
+/** Cuenta de un tercero y los contratos que giran a ella. */
+export interface BankAccount {
+  id: number
+  personId: number
+  bank: string
+  accountType: string
+  /** Texto: puede empezar por cero. */
+  accountNumber: string
+  contracts: { id: number, cto: string, sharePct: number }[]
+}
+
+export interface SelectOption {
+  value: string
+  label: string
+}
+
+export const MAX_OWNERS = 10
+
+/** Datos de un inmueble en edicion. Sin conjunto: unitName, address y city. */
+export interface PropertyDraft {
+  hasComplex: boolean
+  residentialComplexId: string
+  unitName: string
+  address: string
+  city: string
+  apartment: string
+  parking: string
+  storageRoom: string
+  epmContractNumber: string
+  propertyTypeId: string
+  wasiPropertyId: string
+}
+
+/** Cuenta a la que se gira: una registrada o una nueva del propietario elegido. */
+export interface PayeeDraft {
+  localId: string
+  /** localId del propietario titular. */
+  ownerLocalId: string
+  /** Id de una cuenta registrada; vacio: cuenta nueva. */
+  bankAccountId: string
+  bank: string
+  accountType: AccountType
+  accountNumber: string
+  sharePct: string
+}
+
+/** De donde sale el inmueble del contrato de propietario. */
+export type OwnerPropertySource = 'lease' | 'existing' | 'new'
+
+export interface OwnerContractDraft {
+  contractNumber: string
+  contractSuffix: string
+  source: OwnerPropertySource
+  propertyId: number | null
+  property: PropertyDraft
+  owners: LeasePersonDraft[]
+  ownerRentAmount: string
+  commissionPct: string
+  paymentDay: string
+  gmfExempt: boolean
+  withholdingPct: string
+  startDate: string
+  termMonths: string
+  advisorUserId: string
+  arrendasoftCode: string
+  notes: string
+  payees: PayeeDraft[]
+}
+
+// ---------------------------------------------------------------------------
+// Operaciones
+// ---------------------------------------------------------------------------
+
+export interface AdjustmentConcept {
+  id: number
+  name: string
+  direction: AdjustmentDirection
+}
+
+/** Meses que puede durar un descuento con fin. */
+export const ADJUSTMENT_MAX_MONTHS = 120
+
+/** IPC de un año: se aplica en las renovaciones que empiezan en appliesToYear. */
+export interface IndexRate {
+  year: number
+  appliesToYear: number
+  pct: number
+  notes: string | null
+  updatedAt: string | null
+  updatedByName: string | null
+}
+
+/** Renovacion de un lado en edicion. */
+export interface RenewalDraft {
+  side: ContractSide
+  enabled: boolean
+  startDate: string
+  months: string
+  mode: IncreaseMode
+  pct: string
+  rent: string
+  /** El canon se escribio a mano: manda sobre el porcentaje. */
+  rentTyped: boolean
+  notes: string
+}
+
+export type PartyRole = 'tenant' | 'co_debtor' | OwnerPartyRole
+
+export const PARTY_ROLE_LABELS: Record<PartyRole, string> = {
+  tenant: 'Arrendatario',
+  co_debtor: 'Codeudor',
+  owner: 'Propietario',
+  attorney: 'Apoderado',
+}
+
+/** Contrato de un tercero, con el papel que tiene en el. */
+export interface PersonContractRef extends ContractRef {
+  role: PartyRole
+}
+
+/** Fila del buscador de terceros. */
+export interface PersonSearchRow extends ContractPerson {
+  contracts: PersonContractRef[]
+}
+
+/** Tercero con sus contratos y cuentas (GET /staff/persons/{id}). */
+export interface PersonRecord extends ContractPersonFull {
+  contracts: PersonContractRef[]
+  accounts: BankAccount[]
+}
+
+/** Condiciones de un lado en edicion. Las ultimas son solo de un lado. */
+export interface TermsDraft {
+  suffix: string
+  rent: string
+  day: string
+  startDate: string
+  termMonths: string
+  endDate: string
+  withholdingPct: string
+  advisorUserId: string
+  notes: string
+  insurer: string
+  insuranceStudyNumber: string
+  depositAmount: string
+  depositReturnedOn: string
+  commissionPct: string
+  gmfExempt: boolean
 }
