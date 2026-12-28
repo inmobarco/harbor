@@ -52,7 +52,7 @@ watchDebounced(q, () => load(), { debounce: 300 })
         <span class="w-20 shrink-0 font-mono font-bold text-harbor-black">{{ c.cto }}</span>
         <span class="min-w-0 flex-1">
           <span class="block truncate text-harbor-black">{{ [c.residentialComplexName, c.apartment].filter(Boolean).join(' · ') }}</span>
-          <span class="block truncate text-xs text-harbor-black/50">{{ c.partyName ?? '—' }} · desde {{ formatDateOnly(c.startDate) }}</span>
+          <span class="block truncate text-xs text-harbor-black/50">{{ c.tenantName ?? c.ownerName ?? '—' }} · desde {{ formatDateOnly(c.startDate) }}</span>
         </span>
         <span v-if="c.terminatedOn" class="shrink-0 text-xs text-harbor-black/50">Termina el {{ formatDateOnly(c.terminatedOn) }}</span>
         <Button size="sm" variant="outline" @click="emit('select', c.id)">

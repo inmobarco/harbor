@@ -1,35 +1,38 @@
 import type { ContractListFilters, ContractListItem, ContractSide } from '~/types/contract'
-import { bogotaDate } from './format'
 import { toStatus } from './overview'
-import { str } from './raw'
+import { numOrNull, str } from './raw'
+import { validateMonthDay } from './rules'
 
-// Listado continuo de contratos. La API lo entrega por partes, cada una del
-// mas reciente al mas antiguo y sin total; aqui se unen en ese mismo orden.
+// Listado continuo de contratos: GET /staff/contracts, del mas reciente al mas
+// antiguo y sin total.
 
-/** Fila de GET /staff/contracts, /staff/owner-contracts o /staff/contracts/partial. */
+/** Fila de GET /staff/contracts o de /staff/contracts/partial. */
 export function normalizeListItem(raw: any): ContractListItem {
-  // Solo /partial trae contract_type; owner-contracts se reconoce por owner_name
-  const side: ContractSide = (raw.contract_type ?? ('owner_name' in raw ? 'owner' : 'lease')) === 'owner' ? 'owner' : 'lease'
+  const side: ContractSide = raw.contract_type === 'owner' ? 'owner' : 'lease'
   const status = toStatus(raw.status)
-  const alone = side === 'owner' ? !raw.lease_id : !raw.owner_contract_id
+  // Un propietario solo tiene fila propia cuando hoy no tiene arrendatario
+  const alone = side === 'owner' || !raw.owner_contract_id
+  // Los parciales traen party_name: el nombre del lado que existe
+  const nameOf = (s: ContractSide, name: unknown) => str(name) ?? (side === s ? str(raw.party_name) : null)
   return {
     id: Number(raw.id),
     side,
     cto: String(raw.cto ?? `${raw.contract_number ?? ''}${raw.contract_suffix ?? ''}`),
-    contractNumber: String(raw.contract_number ?? ''),
     residentialComplexName: str(raw.residential_complex_name) ?? str(raw.unit_name),
     apartment: String(raw.apartment ?? ''),
     startDate: String(raw.start_date ?? ''),
-    endDate: str(raw.end_date),
     status,
     terminatedOn: str(raw.terminated_on),
-    partyName: str(raw.party_name ?? raw.tenant_name ?? raw.owner_name),
+    ownerName: nameOf('owner', raw.owner_name),
+    ownerPaymentDay: numOrNull(raw.owner_payment_day),
+    tenantName: nameOf('lease', raw.tenant_name),
+    cutoffDay: numOrNull(raw.cutoff_day),
     // Un contrato terminado no esta incompleto: ya no hay nada que completar
     missing: status !== 'terminated' && alone ? (side === 'owner' ? 'lease' : 'owner') : null,
-    paymentHold: str(raw.owner_payment_hold ?? raw.payment_hold),
+    paymentHold: str(raw.owner_payment_hold),
     createdByName: str(raw.created_by_name),
     createdAt: String(raw.created_at ?? ''),
-    hasDocuments: 'generation_id' in raw ? raw.generation_id !== null : null,
+    hasDocuments: numOrNull(raw.generation_id) !== null,
     filesAvailable: raw.files_available === true,
     match: raw.match_id
       ? { id: Number(raw.match_id), cto: String(raw.match_cto ?? ''), sameProperty: raw.match_same_property === true }
@@ -37,75 +40,78 @@ export function normalizeListItem(raw: any): ContractListItem {
   }
 }
 
-/** Una consulta de la API, ya con sus filtros. */
-export interface ContractSource {
-  path: string
-  query: Record<string, string | number | boolean>
-  /** La API filtra las fechas; si no, se filtra aqui. */
-  filtersDates: boolean
-}
-
-/** Consultas que forman el listado segun los filtros. */
-export function contractSources(f: ContractListFilters): ContractSource[] {
-  const base: Record<string, string> = f.q.trim() ? { q: f.q.trim() } : {}
-  const owners = {
-    path: '/staff/owner-contracts',
-    query: { ...base, without_lease: true, ...(f.onHold ? { on_hold: true } : {}) },
-    filtersDates: false,
+export function emptyContractFilters(): ContractListFilters {
+  return {
+    contractNumber: '',
+    unit: '',
+    apartment: '',
+    ownerPaymentDay: '',
+    cutoffDay: '',
+    startFrom: '',
+    startTo: '',
+    createdFrom: '',
+    createdTo: '',
+    onlyPartial: false,
+    onHold: false,
   }
-  // "No pagar" es del propietario: un arrendatario sin propietario no lo tiene
-  if (f.onlyPartial) return f.onHold ? [owners] : [{ path: '/staff/contracts/partial', query: base, filtersDates: false }]
-  const dates = { ...(f.from ? { from: f.from } : {}), ...(f.to ? { to: f.to } : {}) }
-  return [
-    { path: '/staff/contracts', query: { ...base, ...dates, ...(f.onHold ? { on_hold: true } : {}) }, filtersDates: true },
-    owners,
-  ]
 }
 
-/** Negativo si a va antes: mas reciente primero y, si empatan, el id mayor. */
-function newestFirst(a: ContractListItem, b: ContractListItem): number {
-  return Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id
+/** Filtros que no se pueden consultar, con su mensaje. */
+export function contractFilterErrors(f: ContractListFilters) {
+  const day = (v: string | number) => (String(v ?? '').trim() ? validateMonthDay(v) : null)
+  const range = (from: string, to: string) => (from && to && from > to ? 'La fecha inicial es posterior a la final' : null)
+  return {
+    ownerPaymentDay: day(f.ownerPaymentDay),
+    cutoffDay: day(f.cutoffDay),
+    start: range(f.startFrom, f.startTo),
+    created: range(f.createdFrom, f.createdTo),
+  }
 }
 
-type FetchPage = (source: ContractSource, limit: number, offset: number) => Promise<ContractListItem[]>
+/** Parametros de GET /staff/contracts: solo los filtros con valor. */
+export function contractListQuery(f: ContractListFilters): Record<string, string> {
+  const query = {
+    contract_number: f.contractNumber,
+    unit: f.unit,
+    apartment: f.apartment,
+    owner_payment_day: f.ownerPaymentDay,
+    cutoff_day: f.cutoffDay,
+    start_from: f.startFrom,
+    start_to: f.startTo,
+    from: f.createdFrom,
+    to: f.createdTo,
+    on_hold: f.onHold ? 'true' : '',
+  }
+  return Object.fromEntries(Object.entries(query).map(([k, v]) => [k, String(v ?? '').trim()]).filter(([, v]) => v))
+}
 
-/** Lector del listado: cada next() entrega la pagina siguiente de la lista unida. */
+type FetchPage = (query: Record<string, string | number>) => Promise<ContractListItem[]>
+
+/** Maximo de filas por consulta que acepta la API. */
+const API_MAX_LIMIT = 200
+
+/**
+ * Lector del listado: cada next() entrega la pagina siguiente. La API no filtra
+ * los parciales: con ese filtro se recorre la lista hasta completar la pagina.
+ */
 export function contractFeed(filters: ContractListFilters, fetchPage: FetchPage, pageSize: number) {
-  const f = { ...filters }
-  const streams = contractSources(f).map(source => ({ source, rows: [] as ContractListItem[], offset: 0, done: false }))
-
-  /** Deja al menos una fila lista en cada consulta que tenga mas. */
-  async function fill(s: typeof streams[number]): Promise<void> {
-    while (!s.rows.length && !s.done) {
-      const page = await fetchPage(s.source, pageSize, s.offset)
-      s.offset += page.length
-      s.done = page.length < pageSize
-      for (const row of page) {
-        if (!s.source.filtersDates) {
-          const day = bogotaDate(row.createdAt)
-          if (f.to && day > f.to) continue
-          if (f.from && day < f.from) {
-            // Vienen de la mas reciente a la mas antigua: lo que sigue tampoco entra
-            s.done = true
-            break
-          }
-        }
-        if (!f.onlyPartial || row.missing) s.rows.push(row)
-      }
-    }
-  }
+  const query = contractListQuery(filters)
+  const { onlyPartial } = filters
+  // Una fila de mas dice si hay otra pagina
+  const limit = onlyPartial ? API_MAX_LIMIT : pageSize + 1
+  const ready: ContractListItem[] = []
+  let offset = 0
+  let done = false
 
   async function next(): Promise<{ rows: ContractListItem[], hasMore: boolean }> {
-    const rows: ContractListItem[] = []
-    while (rows.length < pageSize) {
-      await Promise.all(streams.map(fill))
-      const ready = streams.filter(s => s.rows.length)
-      if (!ready.length) break
-      const first = ready.reduce((a, b) => (newestFirst(a.rows[0]!, b.rows[0]!) <= 0 ? a : b))
-      rows.push(first.rows.shift()!)
+    while (ready.length <= pageSize && !done) {
+      const page = await fetchPage({ ...query, limit, offset })
+      offset += page.length
+      done = page.length < limit
+      ready.push(...(onlyPartial ? page.filter(row => row.missing) : page))
     }
-    await Promise.all(streams.map(fill))
-    return { rows, hasMore: streams.some(s => s.rows.length) }
+    const rows = ready.splice(0, pageSize)
+    return { rows, hasMore: ready.length > 0 }
   }
 
   return { next }
