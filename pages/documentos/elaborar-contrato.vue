@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { ArrowLeft, Building2, FilePlus2, Link2, Loader2, User } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
+import { formatDateOnly } from '~/lib/contracts'
 import { CONTRACT_SIDE_LABELS, type ContractOverview, type ContractSide, type PropertyRecord, type SelectOption } from '~/types/contract'
 import type { ResidentialComplex } from '~/types/route'
 
@@ -56,7 +57,7 @@ async function loadCatalogs() {
 
 /** Por que ese contrato no se puede completar, o null. */
 function whyNot(contract: NonNullable<ContractOverview['lease'] | ContractOverview['owner']>, overview: ContractOverview): string | null {
-  if (contract.terminatedOn) return `El contrato ${contract.cto} tiene fecha de terminación: ya no se le puede agregar el otro lado.`
+  if (contract.status === 'terminated') return `El contrato ${contract.cto} ya terminó: no se le puede agregar el otro lado.`
   if (side.value === 'owner' && overview.owner) return `El contrato ${contract.cto} ya tiene contrato de propietario.`
   return null
 }
@@ -98,6 +99,12 @@ const connect = computed(() => {
   const lease = source.value?.lease && side.value === 'owner' ? source.value.lease : match.value.lease
   const owner = side.value === 'owner' ? match.value.owner : source.value?.owner
   return lease && owner ? { lease, owner } : null
+})
+
+/** El contrato que se completa sigue vigente, pero ya tiene fecha de terminacion. */
+const ending = computed(() => {
+  const c = source.value?.[other.value]
+  return c?.terminatedOn ? `El contrato ${c.cto} termina el ${formatDateOnly(c.terminatedOn)}.` : null
 })
 
 const title = computed(() => {
@@ -178,6 +185,7 @@ const SIDES = [
         <NuxtLink v-if="completeId" :to="`/documentos/contratos/${completeId}`" class="font-bold underline">Ver la ficha</NuxtLink>
       </ContractsNotice>
       <template v-else-if="ready">
+        <ContractsNotice v-if="ending" tone="info" :title="ending" />
         <ContractsConnectPanel v-if="connect" :lease="connect.lease" :owner="connect.owner">
           <Button variant="ghost" @click="ignoreMatch = true">Crear otro contrato</Button>
         </ContractsConnectPanel>

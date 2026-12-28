@@ -54,8 +54,8 @@ watchDebounced(q, () => load(), { debounce: 300 })
           <span class="block truncate text-harbor-black">{{ [c.residentialComplexName, c.apartment].filter(Boolean).join(' · ') }}</span>
           <span class="block truncate text-xs text-harbor-black/50">{{ c.partyName ?? '—' }} · desde {{ formatDateOnly(c.startDate) }}</span>
         </span>
-        <span v-if="c.terminatedOn" class="text-xs text-harbor-black/50">Termina el {{ formatDateOnly(c.terminatedOn) }}: ya no se puede completar</span>
-        <Button v-else size="sm" variant="outline" @click="emit('select', c.id)">
+        <span v-if="c.terminatedOn" class="shrink-0 text-xs text-harbor-black/50">Termina el {{ formatDateOnly(c.terminatedOn) }}</span>
+        <Button size="sm" variant="outline" @click="emit('select', c.id)">
           {{ c.match ? 'Conectar' : 'Completar' }} <ArrowRight class="h-4 w-4" />
         </Button>
       </li>

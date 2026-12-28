@@ -72,7 +72,8 @@ const main = computed(() => lease.value ?? owner.value)
 
 /** Los otros arrendatarios que ha tenido el propietario. */
 const otherLeases = computed(() => owner.value?.leases.filter(l => l.id !== lease.value?.id) ?? [])
-const canAddLease = computed(() => !!owner.value && !owner.value.terminatedOn && owner.value.leases.every(l => l.terminatedOn))
+/** Con fecha de terminacion futura el propietario sigue vigente. */
+const canAddLease = computed(() => !!owner.value && owner.value.status !== 'terminated' && owner.value.leases.every(l => l.terminatedOn))
 
 // --- "No pagar" --------------------------------------------------------------
 const holdOpen = ref(false)
@@ -144,10 +145,10 @@ const createLink = (side: 'propietario' | 'arrendatario', id: number) => ({ path
       <ContractsOverviewOwnerSide v-if="owner" :key="owner.id" :owner="owner" @changed="onChanged" />
       <div v-else-if="lease" class="rounded-xl border border-dashed border-harbor-gray bg-harbor-pure-white px-6 py-8 text-center">
         <p class="text-sm text-harbor-black/60">Falta el contrato de propietario.</p>
-        <Button v-if="!lease.terminatedOn" class="mt-3" size="sm" as-child>
+        <Button v-if="lease.status !== 'terminated'" class="mt-3" size="sm" as-child>
           <NuxtLink :to="createLink('propietario', lease.id)"><Plus class="h-4 w-4" /> Agregar propietario</NuxtLink>
         </Button>
-        <p v-else class="mt-1 text-xs text-harbor-black/50">El arrendatario tiene fecha de terminación: ya no se puede agregar.</p>
+        <p v-else class="mt-1 text-xs text-harbor-black/50">El arrendatario ya terminó: no se puede agregar.</p>
       </div>
 
       <ContractsOverviewSideHeader title="Parte arrendataria" :contract="lease">
