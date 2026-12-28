@@ -20,12 +20,9 @@ import type {
 export function useContracts() {
   /** Lector de la lista continua de contratos, del mas reciente al mas antiguo. */
   function openFeed(filters: ContractListFilters) {
-    return contractFeed(filters, async (source, limit, offset) => {
-      const data = await contractRequest<any[]>(source.path, 'No se pudieron cargar los contratos', {
-        query: { ...source.query, limit, offset },
-      })
-      return data.map(normalizeListItem)
-    }, CONTRACTS_PAGE_SIZE)
+    return contractFeed(filters, async query =>
+      (await contractRequest<any[]>('/staff/contracts', 'No se pudieron cargar los contratos', { query })).map(normalizeListItem),
+    CONTRACTS_PAGE_SIZE)
   }
 
   /** Contratos vigentes a los que les falta ese lado, para completarlos. */

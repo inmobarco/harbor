@@ -126,41 +126,51 @@ export interface PartialMatch {
 }
 
 /**
- * Fila del listado de contratos. Une GET /staff/contracts (arrendatarios), los
- * de propietario sin arrendatario vigente (GET /staff/owner-contracts) y los
- * parciales (GET /staff/contracts/partial). Solo trae nombres, sin documentos.
+ * Fila de GET /staff/contracts (cada arrendatario con su propietario, y los
+ * propietarios que hoy no tienen arrendatario) o de /staff/contracts/partial.
+ * De las personas solo trae el nombre.
  */
 export interface ContractListItem {
   id: number
   /** De que lado es el contrato de esta fila. */
   side: ContractSide
   cto: string
-  contractNumber: string
   residentialComplexName: string | null
   apartment: string
   startDate: string
-  endDate: string | null
   status: ContractStatus
   terminatedOn: string | null
-  /** Arrendatario o propietario, segun side. */
-  partyName: string | null
+  /** El primero, si hay varios. */
+  ownerName: string | null
+  ownerPaymentDay: number | null
+  tenantName: string | null
+  cutoffDay: number | null
   /** Lado que falta en un contrato vigente; null si esta completo. */
   missing: ContractSide | null
   /** Motivo de "No pagar" del propietario, o null. */
   paymentHold: string | null
   createdByName: string | null
   createdAt: string
-  /** null: la consulta de parciales no lo dice. */
-  hasDocuments: boolean | null
+  hasDocuments: boolean
   filesAvailable: boolean
   /** Solo en la consulta de parciales. */
   match: PartialMatch | null
 }
 
 export interface ContractListFilters {
-  q: string
-  from: string
-  to: string
+  /** CTO con sufijo, empieza por. */
+  contractNumber: string
+  unit: string
+  apartment: string
+  /** number: lo entrega un <input type="number"> con v-model. */
+  ownerPaymentDay: string | number
+  cutoffDay: string | number
+  /** Fecha de inicio del contrato. */
+  startFrom: string
+  startTo: string
+  /** Fecha en que se elaboro en Harbor. */
+  createdFrom: string
+  createdTo: string
   onlyPartial: boolean
   onHold: boolean
 }
