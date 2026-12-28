@@ -19,6 +19,6 @@ defineProps<{
     </Label>
     <slot />
     <p v-if="error" class="text-xs text-harbor-error">{{ error }}</p>
-    <p v-else-if="hint" class="text-xs text-harbor-black/50">{{ hint }}</p>
+    <p v-if="hint" class="text-xs text-harbor-black/50">{{ hint }}</p>
   </div>
 </template>

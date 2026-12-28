@@ -590,3 +590,40 @@ export interface OwnerContractDraft {
   notes: string
   payees: PayeeDraft[]
 }
+
+// ---------------------------------------------------------------------------
+// Operaciones
+// ---------------------------------------------------------------------------
+
+export interface AdjustmentConcept {
+  id: number
+  name: string
+  direction: AdjustmentDirection
+}
+
+/** Meses que puede durar un descuento con fin. */
+export const ADJUSTMENT_MAX_MONTHS = 120
+
+/** IPC de un año: se aplica en las renovaciones que empiezan en appliesToYear. */
+export interface IndexRate {
+  year: number
+  appliesToYear: number
+  pct: number
+  notes: string | null
+  updatedAt: string | null
+  updatedByName: string | null
+}
+
+/** Renovacion de un lado en edicion. */
+export interface RenewalDraft {
+  side: ContractSide
+  enabled: boolean
+  startDate: string
+  months: string
+  mode: IncreaseMode
+  pct: string
+  rent: string
+  /** El canon se escribio a mano: manda sobre el porcentaje. */
+  rentTyped: boolean
+  notes: string
+}

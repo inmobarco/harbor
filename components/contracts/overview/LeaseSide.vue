@@ -55,8 +55,8 @@ const people = computed(() => [
     <ContractsOverviewSection v-if="payment.length" title="Lo que paga el arrendatario">
       <ContractsOverviewAmountLines :lines="payment" />
     </ContractsOverviewSection>
-    <ContractsOverviewAdjustments side="lease" :items="lease.recurringAdjustments" />
-    <ContractsOverviewRentHistory :contract="lease" />
+    <ContractsOverviewAdjustments :contract-id="lease.id" side="lease" :items="lease.recurringAdjustments" @changed="emit('changed')" />
+    <ContractsOverviewRentHistory :contract="lease" @changed="emit('changed')" />
     <ContractsOverviewDocuments :lease="lease" @changed="emit('changed')" />
   </div>
 </template>

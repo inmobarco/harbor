@@ -34,8 +34,8 @@ const people = computed(() => (['owner', 'attorney'] as const).flatMap((role) =>
     </ContractsOverviewSection>
     <ContractsOverviewPeople title="Propietarios y apoderados" :people="people" empty="Sin propietarios registrados." />
     <ContractsOverviewPayees :payees="owner.payees" />
-    <ContractsOverviewPayout :owner="owner" />
-    <ContractsOverviewAdjustments side="owner" :items="owner.recurringAdjustments" />
-    <ContractsOverviewRentHistory :contract="owner" />
+    <ContractsOverviewPayout :owner="owner" @changed="w => emit('changed', w)" />
+    <ContractsOverviewAdjustments :contract-id="owner.id" side="owner" :items="owner.recurringAdjustments" @changed="emit('changed')" />
+    <ContractsOverviewRentHistory :contract="owner" @changed="emit('changed')" />
   </div>
 </template>

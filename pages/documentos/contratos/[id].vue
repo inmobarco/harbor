@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowLeft, Loader2, Plus, RefreshCw } from 'lucide-vue-next'
+import { ArrowLeft, Ban, CalendarPlus, Loader2, Plus, RefreshCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { ContractApiError, unitLabel } from '~/lib/contracts'
 import type { ContractOverview, PropertyRecord } from '~/types/contract'
@@ -74,6 +74,17 @@ const main = computed(() => lease.value ?? owner.value)
 const otherLeases = computed(() => owner.value?.leases.filter(l => l.id !== lease.value?.id) ?? [])
 const canAddLease = computed(() => !!owner.value && !owner.value.terminatedOn && owner.value.leases.every(l => l.terminatedOn))
 
+// --- "No pagar" --------------------------------------------------------------
+const holdOpen = ref(false)
+const holdMode = ref<'save' | 'release'>('save')
+function openHold(mode: 'save' | 'release') {
+  holdMode.value = mode
+  holdOpen.value = true
+}
+
+const renewOpen = ref(false)
+const canRenew = computed(() => !!lease.value?.nextRenewal || !!owner.value?.nextRenewal)
+
 const createLink = (side: 'propietario' | 'arrendatario', id: number) => ({ path: '/documentos/elaborar-contrato', query: { lado: side, completa: id } })
 </script>
 
@@ -101,17 +112,24 @@ const createLink = (side: 'propietario' | 'arrendatario', id: number) => ({ path
           <h1 class="font-mono text-2xl font-bold text-harbor-black">CTO {{ main.contractNumber }}</h1>
           <p class="mt-0.5 text-sm text-harbor-black/60">{{ unitLabel(main) }}</p>
         </div>
-        <Button variant="ghost" size="sm" :disabled="loading" aria-label="Actualizar" title="Actualizar" @click="load">
-          <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
-        </Button>
+        <div class="flex flex-wrap gap-2">
+          <Button variant="ghost" size="sm" :disabled="loading" aria-label="Actualizar" title="Actualizar" @click="load">
+            <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
+          </Button>
+          <Button v-if="canRenew" size="sm" @click="renewOpen = true"><CalendarPlus class="h-4 w-4" /> Renovar</Button>
+        </div>
       </div>
 
       <ContractsNotice v-if="loadError" tone="error" :title="loadError" />
       <ContractsNotice v-if="warnings.length" tone="warning" title="Guardado, con avisos" :items="warnings" />
 
+      <ContractsOverviewHoldBanner v-if="owner?.paymentHold" :hold="owner.paymentHold" :last-payout="owner.lastPayout" @edit="openHold('save')" @release="openHold('release')" />
+
       <ContractsOverviewPropertyCard v-if="property" :property="property" />
 
-      <ContractsOverviewSideHeader title="Parte propietaria" :contract="owner" />
+      <ContractsOverviewSideHeader title="Parte propietaria" :contract="owner">
+        <Button v-if="owner && !owner.paymentHold" variant="outline" size="sm" @click="openHold('save')"><Ban class="h-4 w-4" /> No pagar</Button>
+      </ContractsOverviewSideHeader>
       <ContractsOverviewOwnerSide v-if="owner" :key="owner.id" :owner="owner" @changed="onChanged" />
       <div v-else-if="lease" class="rounded-xl border border-dashed border-harbor-gray bg-harbor-pure-white px-6 py-8 text-center">
         <p class="text-sm text-harbor-black/60">Falta el contrato de propietario.</p>
@@ -140,6 +158,9 @@ const createLink = (side: 'propietario' | 'arrendatario', id: number) => ({ path
           <NuxtLink :to="createLink('arrendatario', owner.id)"><Plus class="h-4 w-4" /> Agregar arrendatario</NuxtLink>
         </Button>
       </div>
+
+      <ContractsRenewDialog v-model:open="renewOpen" :lease="lease" :owner="owner" @saved="onChanged" />
+      <ContractsHoldDialog v-if="owner" v-model:open="holdOpen" :owner="owner" :mode="holdMode" @saved="onChanged()" />
     </template>
   </div>
 </template>

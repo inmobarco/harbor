@@ -1,5 +1,5 @@
-import type { OverviewContractBase } from '~/types/contract'
-import { formatDateOnly } from './format'
+import type { OverviewContractBase, OverviewOwner, PayoutCalculation } from '~/types/contract'
+import { formatDateOnly, formatPct, formatPeriod } from './format'
 
 // Textos de la ficha.
 
@@ -46,5 +46,20 @@ export function periodFields(c: OverviewContractBase): OverviewField[] {
     { label: 'Fin del periodo en curso', value: periodEndLabel(c.currentPeriodEnd, c.daysToPeriodEnd) },
     ...(c.endingNoticeOn ? [{ label: 'Aviso de terminación', value: formatDateOnly(c.endingNoticeOn) }] : []),
     ...(c.terminatedOn ? [{ label: 'Terminación', value: formatDateOnly(c.terminatedOn) }] : []),
+  ]
+}
+
+/** Desglose del giro de un mes, como lo calculo la API. */
+export function payoutLines(p: PayoutCalculation, owner: Pick<OverviewOwner, 'commissionPct' | 'gmfExempt'>): AmountLine[] {
+  return [
+    { label: 'Canon del propietario', amount: p.rentAmount, kind: 'base' },
+    { label: 'Comisión', detail: formatPct(owner.commissionPct), amount: -p.commissionAmount },
+    { label: 'IVA de la comisión', amount: -p.commissionVatAmount },
+    { label: '4×1000', detail: owner.gmfExempt ? 'exento' : null, amount: -p.gmfAmount },
+    { label: 'Retención sobre la comisión', detail: formatPct(p.withholdingPct), amount: p.withholdingAmount },
+    { label: 'Descuentos y cobros mensuales', amount: p.recurringAmount },
+    { label: 'Giro regular', amount: p.regularNetAmount, kind: 'total' },
+    { label: 'Novedades', amount: p.adjustmentsAmount },
+    { label: `Valor a girar en ${formatPeriod(p.period)}`, amount: p.netAmount, kind: 'total' },
   ]
 }

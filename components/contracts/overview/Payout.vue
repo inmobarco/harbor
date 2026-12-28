@@ -1,27 +1,36 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { formatCop, formatDateOnly, formatPct, formatPeriod, formatSigned, type AmountLine } from '~/lib/contracts'
-import { PAYOUT_STATUS_LABELS, type OverviewOwner } from '~/types/contract'
+import { computed, ref } from 'vue'
+import { HandCoins, Undo2 } from 'lucide-vue-next'
+import { Button } from '~/components/ui/button'
+import { formatCop, formatDateOnly, formatDateTime, formatPeriod, formatSigned, payoutLines, type AmountLine } from '~/lib/contracts'
+import { PAYOUT_STATUS_LABELS, type OverviewOwner, type OwnerPayout } from '~/types/contract'
 
 /** Giro del mes, calculado por la API, con sus novedades y los giros registrados. */
 const props = defineProps<{ owner: OverviewOwner }>()
+const emit = defineEmits<{ (e: 'changed', warnings?: string[]): void }>()
 
-const lines = computed<AmountLine[]>(() => {
-  const p = props.owner.payout
-  if (!p) return []
-  return [
-    { label: 'Canon del propietario', amount: p.rentAmount, kind: 'base' },
-    { label: 'Comisión', detail: formatPct(props.owner.commissionPct), amount: -p.commissionAmount },
-    { label: 'IVA de la comisión', amount: -p.commissionVatAmount },
-    { label: '4×1000', detail: props.owner.gmfExempt ? 'exento' : null, amount: -p.gmfAmount },
-    { label: 'Retención sobre la comisión', detail: formatPct(p.withholdingPct), amount: p.withholdingAmount },
-    { label: 'Descuentos y cobros mensuales', amount: p.recurringAmount },
-    { label: 'Giro regular', amount: p.regularNetAmount, kind: 'total' },
-    { label: 'Novedades', amount: p.adjustmentsAmount },
-    { label: `Valor a girar en ${formatPeriod(p.period)}`, amount: p.netAmount, kind: 'total' },
-  ]
-})
+const lines = computed<AmountLine[]>(() => (props.owner.payout ? payoutLines(props.owner.payout, props.owner) : []))
 const paid = computed(() => props.owner.payout?.paid ?? null)
+
+const payOpen = ref(false)
+
+// --- Deshacer ----------------------------------------------------------------
+const { cancelPayout } = useContractOperations()
+const undoing = ref<OwnerPayout | null>(null)
+const undoOpen = ref(false)
+const { busy, error, reset, run } = useContractAction()
+
+function askUndo(p: OwnerPayout) {
+  reset()
+  undoing.value = p
+  undoOpen.value = true
+}
+async function undo() {
+  const p = undoing.value
+  if (!p || !await run(() => cancelPayout(props.owner.id, p.id))) return
+  undoOpen.value = false
+  emit('changed')
+}
 </script>
 
 <template>
@@ -31,7 +40,9 @@ const paid = computed(() => props.owner.payout?.paid ?? null)
         {{ formatPeriod(paid.period) }} pagado<template v-if="paid.paidAmount !== null">: {{ formatCop(paid.paidAmount) }}</template>
       </span>
     </template>
-    <template #actions><slot name="actions" /></template>
+    <template #actions>
+      <Button size="sm" @click="payOpen = true"><HandCoins class="h-4 w-4" /> Marcar pagado</Button>
+    </template>
     <ContractsOverviewAmountLines v-if="lines.length" :lines="lines" />
 
     <template v-if="owner.adjustments.length">
@@ -93,11 +104,41 @@ const paid = computed(() => props.owner.payout?.paid ?? null)
               {{ p.paidByName ?? '—' }}
               <p v-if="p.notes" class="text-xs text-harbor-black/50">{{ p.notes }}</p>
             </td>
-            <td class="px-3 py-2 text-right"><slot name="payout" :payout="p" /></td>
+            <td class="px-3 py-2 text-right">
+              <button v-if="p.status === 'paid'" type="button" class="inline-flex items-center gap-1 text-xs font-semibold text-harbor-black/50 hover:text-harbor-error" @click="askUndo(p)">
+                <Undo2 class="h-3.5 w-3.5" /> Deshacer
+              </button>
+            </td>
           </tr>
         </tbody>
       </table>
     </div>
     <p v-else class="text-sm text-harbor-black/50">Aún no hay giros.</p>
+
+    <template v-if="owner.paymentHolds.length">
+      <h4 class="mb-2 mt-5 text-sm font-bold text-harbor-black">Historial de «No pagar»</h4>
+      <ul class="space-y-2 text-sm">
+        <li v-for="h in owner.paymentHolds" :key="h.id" class="rounded-lg border border-harbor-gray/70 px-3 py-2">
+          <p class="text-harbor-black">{{ h.reason }}</p>
+          <p class="text-xs text-harbor-black/50">
+            Desde {{ formatDateTime(h.placedAt) }}<template v-if="h.placedByName"> · {{ h.placedByName }}</template>
+            <template v-if="h.releasedAt">. Se quitó el {{ formatDateTime(h.releasedAt) }}<template v-if="h.releasedByName"> · {{ h.releasedByName }}</template><template v-if="h.releaseNotes">: {{ h.releaseNotes }}</template></template>
+            <span v-else class="font-semibold text-harbor-error"> · Activo</span>
+          </p>
+        </li>
+      </ul>
+    </template>
+
+    <ContractsPayoutDialog v-model:open="payOpen" :owner="owner" @saved="w => emit('changed', w)" />
+    <ContractsFormDialog
+      v-model:open="undoOpen"
+      title="Deshacer giro"
+      :description="undoing ? `${formatPeriod(undoing.period)} dejará de estar pagado y se podrá volver a marcar. Queda en el historial como anulado.` : ''"
+      confirm-label="Deshacer giro"
+      destructive
+      :busy="busy"
+      :error="error"
+      @submit="undo"
+    />
   </ContractsOverviewSection>
 </template>

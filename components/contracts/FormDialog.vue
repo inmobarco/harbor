@@ -36,7 +36,7 @@ function submit() {
       </DialogHeader>
 
       <form novalidate class="flex flex-col gap-4" @submit.prevent.stop="submit">
-        <fieldset :disabled="busy" class="-mx-1 flex max-h-[65vh] min-w-0 flex-col gap-4 overflow-y-auto px-1 pb-1">
+        <fieldset :disabled="busy" class="-mx-1 flex max-h-[65vh] min-w-0 flex-col gap-4 overflow-y-auto px-1 pb-1 [&>*]:shrink-0">
           <slot />
         </fieldset>
         <ContractsNotice v-if="error" tone="error" :title="error" :items="errorItems" />
