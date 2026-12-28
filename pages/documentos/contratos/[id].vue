@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowLeft, Ban, CalendarPlus, Loader2, Plus, RefreshCw } from 'lucide-vue-next'
+import { ArrowLeft, Ban, CalendarPlus, CalendarX, Loader2, Pencil, Plus, RefreshCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { ContractApiError, unitLabel } from '~/lib/contracts'
 import type { ContractOverview, PropertyRecord } from '~/types/contract'
@@ -85,6 +85,11 @@ function openHold(mode: 'save' | 'release') {
 const renewOpen = ref(false)
 const canRenew = computed(() => !!lease.value?.nextRenewal || !!owner.value?.nextRenewal)
 
+const terminateOpen = ref(false)
+const hasTermination = computed(() => [lease.value, owner.value].some(c => c?.endingNoticeOn || c?.terminatedOn))
+const propertyOpen = ref(false)
+const generalOpen = ref(false)
+
 const createLink = (side: 'propietario' | 'arrendatario', id: number) => ({ path: '/documentos/elaborar-contrato', query: { lado: side, completa: id } })
 </script>
 
@@ -116,6 +121,7 @@ const createLink = (side: 'propietario' | 'arrendatario', id: number) => ({ path
           <Button variant="ghost" size="sm" :disabled="loading" aria-label="Actualizar" title="Actualizar" @click="load">
             <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
           </Button>
+          <Button variant="outline" size="sm" @click="terminateOpen = true"><CalendarX class="h-4 w-4" /> {{ hasTermination ? 'Editar terminación' : 'Terminar' }}</Button>
           <Button v-if="canRenew" size="sm" @click="renewOpen = true"><CalendarPlus class="h-4 w-4" /> Renovar</Button>
         </div>
       </div>
@@ -125,7 +131,12 @@ const createLink = (side: 'propietario' | 'arrendatario', id: number) => ({ path
 
       <ContractsOverviewHoldBanner v-if="owner?.paymentHold" :hold="owner.paymentHold" :last-payout="owner.lastPayout" @edit="openHold('save')" @release="openHold('release')" />
 
-      <ContractsOverviewPropertyCard v-if="property" :property="property" />
+      <ContractsOverviewPropertyCard v-if="property" :property="property">
+        <template #actions>
+          <Button variant="outline" size="sm" @click="generalOpen = true"><Pencil class="h-4 w-4" /> Datos comunes</Button>
+          <Button variant="outline" size="sm" @click="propertyOpen = true"><Pencil class="h-4 w-4" /> Corregir inmueble</Button>
+        </template>
+      </ContractsOverviewPropertyCard>
 
       <ContractsOverviewSideHeader title="Parte propietaria" :contract="owner">
         <Button v-if="owner && !owner.paymentHold" variant="outline" size="sm" @click="openHold('save')"><Ban class="h-4 w-4" /> No pagar</Button>
@@ -159,6 +170,9 @@ const createLink = (side: 'propietario' | 'arrendatario', id: number) => ({ path
         </Button>
       </div>
 
+      <ContractsPropertyDialog v-model:open="propertyOpen" :property="property" @saved="onChanged()" />
+      <ContractsGeneralDialog v-if="property" v-model:open="generalOpen" :contract="main" :property="property" @saved="onChanged()" />
+      <ContractsTerminationDialog v-model:open="terminateOpen" :lease="lease" :owner="owner" @saved="onChanged()" />
       <ContractsRenewDialog v-model:open="renewOpen" :lease="lease" :owner="owner" @saved="onChanged" />
       <ContractsHoldDialog v-if="owner" v-model:open="holdOpen" :owner="owner" :mode="holdMode" @saved="onChanged()" />
     </template>

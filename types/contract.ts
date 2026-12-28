@@ -627,3 +627,47 @@ export interface RenewalDraft {
   rentTyped: boolean
   notes: string
 }
+
+export type PartyRole = 'tenant' | 'co_debtor' | OwnerPartyRole
+
+export const PARTY_ROLE_LABELS: Record<PartyRole, string> = {
+  tenant: 'Arrendatario',
+  co_debtor: 'Codeudor',
+  owner: 'Propietario',
+  attorney: 'Apoderado',
+}
+
+/** Contrato de un tercero, con el papel que tiene en el. */
+export interface PersonContractRef extends ContractRef {
+  role: PartyRole
+}
+
+/** Fila del buscador de terceros. */
+export interface PersonSearchRow extends ContractPerson {
+  contracts: PersonContractRef[]
+}
+
+/** Tercero con sus contratos y cuentas (GET /staff/persons/{id}). */
+export interface PersonRecord extends ContractPersonFull {
+  contracts: PersonContractRef[]
+  accounts: BankAccount[]
+}
+
+/** Condiciones de un lado en edicion. Las ultimas son solo de un lado. */
+export interface TermsDraft {
+  suffix: string
+  rent: string
+  day: string
+  startDate: string
+  termMonths: string
+  endDate: string
+  withholdingPct: string
+  advisorUserId: string
+  notes: string
+  insurer: string
+  insuranceStudyNumber: string
+  depositAmount: string
+  depositReturnedOn: string
+  commissionPct: string
+  gmfExempt: boolean
+}

@@ -7,7 +7,7 @@ import type {
   LeasePersonPayload,
   PersonKind,
 } from '~/types/contract'
-import { cleanSpaces } from './format'
+import { cleanSpaces, parsePct, pctInput } from './format'
 import { numOrNull, str } from './raw'
 
 // Terceros: borrador, reglas y lectura. Las reglas copian
@@ -200,6 +200,34 @@ export function personPatch(before: ContractPerson, after: LeasePersonDraft): Re
   const changes: Record<string, string | null> = {}
   for (const [k, v] of Object.entries(next)) if (v !== (prev[k] ?? null)) changes[k] = v
   return changes
+}
+
+/** Lo que solo se edita en el registro del tercero, no en el contrato. */
+export interface PersonExtrasDraft {
+  withholdingPct: string
+  address: string
+  city: string
+  notes: string
+}
+
+export function personExtrasDraft(p: ContractPersonFull | null): PersonExtrasDraft {
+  return { withholdingPct: pctInput(p?.withholdingPct ?? 0), address: p?.address ?? '', city: p?.city ?? '', notes: p?.notes ?? '' }
+}
+
+export function personExtrasPatch(before: ContractPersonFull, d: PersonExtrasDraft): Record<string, string | number | null> {
+  const next: Record<string, string | number | null> = {
+    withholding_pct: parsePct(d.withholdingPct),
+    address: cleanSpaces(d.address) || null,
+    city: cleanSpaces(d.city) || null,
+    notes: d.notes.trim() || null,
+  }
+  const prev: Record<string, string | number | null> = {
+    withholding_pct: before.withholdingPct ?? 0,
+    address: before.address,
+    city: before.city,
+    notes: before.notes,
+  }
+  return Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== prev[k]))
 }
 
 export function toIdType(v: unknown): ContractIdType {

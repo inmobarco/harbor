@@ -68,6 +68,10 @@ export function useContracts() {
     return normalizeOverview(await contractRequest(`/staff/contracts/${id}/general`, 'No se pudieron guardar los datos', { method: 'PATCH', body: changes }))
   }
 
+  /** Guarda solo los campos enviados de un lado. No genera documentos. */
+  const updateSide = (side: ContractSide, id: number, changes: Record<string, unknown>) =>
+    contractRequest(`/staff/contracts/${id}/${side}`, 'No se pudo guardar el contrato', { method: 'PATCH', body: changes })
+
   // --- Documentos --------------------------------------------------------------
   /**
    * URL de descarga de la ultima generacion. Se piden siempre al hacer clic:
@@ -98,6 +102,7 @@ export function useContracts() {
     createOwner,
     linkOwner,
     updateGeneral,
+    updateSide,
     getDocuments,
     generateDocuments,
   }

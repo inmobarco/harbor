@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { personName } from '~/lib/contracts'
 import type { ContractPersonFull } from '~/types/contract'
 
@@ -7,6 +8,14 @@ const props = defineProps<{
   people: { person: ContractPersonFull, role: string, showWithholding?: boolean }[]
   empty: string
 }>()
+const emit = defineEmits<{ (e: 'changed'): void }>()
+
+const editing = ref<ContractPersonFull | null>(null)
+const editOpen = ref(false)
+function edit(person: ContractPersonFull) {
+  editing.value = person
+  editOpen.value = true
+}
 
 /** Nombre del representante legal, si esta en la misma lista. */
 function representative(p: ContractPersonFull): string | null {
@@ -26,9 +35,12 @@ function representative(p: ContractPersonFull): string | null {
         :role="p.role"
         :legal-representative="representative(p.person)"
         :show-withholding="p.showWithholding"
+        editable
+        @edit="edit(p.person)"
       />
       <slot />
     </div>
     <p v-else class="text-sm text-harbor-black/50">{{ empty }}</p>
+    <ContractsPersonEditDialog v-model:open="editOpen" :person="editing" full @saved="emit('changed')" />
   </ContractsOverviewSection>
 </template>

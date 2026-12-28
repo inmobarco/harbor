@@ -1,4 +1,4 @@
-import type { BankAccount, ContractRef, OverviewContractBase, PropertyDraft, PropertyRecord } from '~/types/contract'
+import type { BankAccount, ContractRef, OverviewContractBase, PersonContractRef, PropertyDraft, PropertyRecord } from '~/types/contract'
 import { cleanSpaces, parseDigits, parseInteger } from './format'
 import { list, numOrNull, str } from './raw'
 
@@ -31,6 +31,17 @@ export function normalizePropertyRecord(raw: any): PropertyRecord {
     wasiPropertyId: numOrNull(raw.wasi_property_id),
     contracts: list(raw.contracts, normalizeContractRef),
   }
+}
+
+const PARTY_ROLES = ['tenant', 'co_debtor', 'owner', 'attorney']
+
+export function normalizePersonContract(raw: any): PersonContractRef {
+  return { ...normalizeContractRef(raw), role: PARTY_ROLES.includes(raw.role) ? raw.role : 'tenant' }
+}
+
+/** Los CTO distintos de una lista: "1030, 1031A". */
+export function ctoList(contracts: { cto: string }[]): string {
+  return [...new Set(contracts.map(c => c.cto))].join(', ')
 }
 
 /** "Fidelena Park · 2308". */

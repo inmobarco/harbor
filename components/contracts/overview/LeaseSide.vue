@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { Pencil } from 'lucide-vue-next'
+import { Button } from '~/components/ui/button'
 import { formatCop, formatDateOnly, formatDateTime, formatPct, formatPeriod, periodFields, textOrDash, type AmountLine, type OverviewField } from '~/lib/contracts'
 import type { OverviewLease } from '~/types/contract'
 
 /** Parte arrendataria de la ficha. */
 const props = defineProps<{ lease: OverviewLease }>()
 const emit = defineEmits<{ (e: 'changed', warnings?: string[]): void }>()
+
+const termsOpen = ref(false)
+const peopleOpen = ref(false)
 
 const fields = computed<OverviewField[]>(() => {
   const l = props.lease
@@ -47,9 +52,11 @@ const people = computed(() => [
 <template>
   <div class="flex flex-col gap-4">
     <ContractsOverviewSection title="Condiciones del arrendamiento">
+      <template #actions><Button variant="outline" size="sm" @click="termsOpen = true"><Pencil class="h-4 w-4" /> Editar condiciones</Button></template>
       <ContractsOverviewFields :fields="fields" :notes="lease.notes" />
     </ContractsOverviewSection>
-    <ContractsOverviewPeople title="Arrendatario y codeudores" :people="people" empty="Sin arrendatario registrado.">
+    <ContractsOverviewPeople title="Arrendatario y codeudores" :people="people" empty="Sin arrendatario registrado." @changed="emit('changed')">
+      <template #actions><Button variant="outline" size="sm" @click="peopleOpen = true"><Pencil class="h-4 w-4" /> Cambiar personas</Button></template>
       <p v-if="lease.tenant && !lease.coDebtors.length" class="rounded-lg border border-dashed border-harbor-gray px-4 py-6 text-center text-sm text-harbor-black/50">Sin codeudores registrados.</p>
     </ContractsOverviewPeople>
     <ContractsOverviewSection v-if="payment.length" title="Lo que paga el arrendatario">
@@ -58,5 +65,7 @@ const people = computed(() => [
     <ContractsOverviewAdjustments :contract-id="lease.id" side="lease" :items="lease.recurringAdjustments" @changed="emit('changed')" />
     <ContractsOverviewRentHistory :contract="lease" @changed="emit('changed')" />
     <ContractsOverviewDocuments :lease="lease" @changed="emit('changed')" />
+    <ContractsTermsDialog v-model:open="termsOpen" side="lease" :contract="lease" @saved="emit('changed')" />
+    <ContractsPartiesDialog v-model:open="peopleOpen" :contract="lease" @saved="w => emit('changed', w)" />
   </div>
 </template>

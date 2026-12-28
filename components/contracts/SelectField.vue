@@ -31,13 +31,15 @@ const items = computed<SelectOption[]>(() => {
   ]
 })
 const value = computed(() => props.modelValue || (props.emptyLabel ? NONE : ''))
+/** El componente no refresca el texto si las opciones llegan despues del valor. */
+const selectedLabel = computed(() => items.value.find(o => o.value === value.value)?.label)
 </script>
 
 <template>
   <ContractsField :label="label" :required="required" :error="error" :hint="hint">
     <Select :model-value="value" :disabled="disabled" @update:model-value="v => emit('update:modelValue', v === NONE ? '' : String(v ?? ''))">
       <SelectTrigger :class="error ? 'border-harbor-error' : ''" :aria-label="label">
-        <SelectValue :placeholder="placeholder ?? 'Elegir'" />
+        <SelectValue :placeholder="placeholder ?? 'Elegir'">{{ selectedLabel ?? placeholder ?? 'Elegir' }}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         <SelectItem v-for="o in items" :key="o.value" :value="o.value">{{ o.label }}</SelectItem>

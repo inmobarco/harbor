@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Building2, Mail, Phone, User } from 'lucide-vue-next'
+import { Building2, Mail, Pencil, Phone, User } from 'lucide-vue-next'
 import { formatDocument, formatPct, personName } from '~/lib/contracts'
 import type { ContractPersonFull } from '~/types/contract'
 
 /**
- * Tercero en la ficha del contrato, solo lectura. Trae datos personales: no
+ * Tercero en la ficha. Se edita aparte (editable + evento edit). Trae datos personales: no
  * se guarda ni se escribe en consola.
  */
 const props = defineProps<{
@@ -15,7 +15,9 @@ const props = defineProps<{
   legalRepresentative?: string | null
   /** La retencion solo aplica a los propietarios. */
   showWithholding?: boolean
+  editable?: boolean
 }>()
+const emit = defineEmits<{ (e: 'edit'): void }>()
 
 const legal = computed(() => props.person.kind === 'legal')
 </script>
@@ -35,6 +37,9 @@ const legal = computed(() => props.person.kind === 'legal')
         </p>
       </div>
       <span v-if="!person.isActive" class="shrink-0 rounded-full bg-harbor-surface-gray px-2 py-0.5 text-xs font-semibold text-harbor-black/60">Inactivo</span>
+      <button v-if="editable" type="button" class="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-harbor-blue-dark hover:underline" :aria-label="`Editar a ${personName(person)}`" @click="emit('edit')">
+        <Pencil class="h-3 w-3" /> Editar
+      </button>
     </div>
 
     <dl class="mt-3 space-y-1 text-sm">

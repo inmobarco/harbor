@@ -1,11 +1,20 @@
 import { normalizeComplex } from '~/lib/routeMappers'
-import { normalizeBankAccount, normalizePerson, normalizeProperty, normalizePropertyRecord } from '~/lib/contracts'
+import {
+  normalizeBankAccount,
+  normalizePerson,
+  normalizePersonContract,
+  normalizePersonFull,
+  normalizeProperty,
+  normalizePropertyRecord,
+} from '~/lib/contracts'
 import type { ResidentialComplex } from '~/types/route'
 import type {
   BankAccount,
   ContractIdType,
   ContractPerson,
   ContractProperty,
+  PersonRecord,
+  PersonSearchRow,
   PropertyRecord,
   SelectOption,
 } from '~/types/contract'
@@ -59,10 +68,43 @@ export function useContractRecords() {
     return normalizePerson(await contractRequest(`/staff/persons/${id}`, 'No se pudo actualizar el tercero', { method: 'PATCH', body: changes }))
   }
 
+  /** Por nombre o comienzo del documento, minimo 2 caracteres. POST por la misma razon. */
+  async function searchPersons(q: string, limit: number, offset: number): Promise<PersonSearchRow[]> {
+    const data = await contractRequest<any[]>('/staff/persons/search', 'No se pudieron buscar los terceros', { method: 'POST', body: { q: q.trim(), limit, offset } })
+    return data.map(p => ({ ...normalizePerson(p), contracts: (p.contracts ?? []).map(normalizePersonContract) }))
+  }
+
+  /** Un tercero con sus contratos y cuentas. */
+  async function getPerson(id: number): Promise<PersonRecord> {
+    const p = await contractRequest(`/staff/persons/${id}`, 'No se pudo cargar el tercero')
+    return {
+      ...normalizePersonFull(p),
+      contracts: (p.contracts ?? []).map(normalizePersonContract),
+      accounts: (p.bank_accounts ?? []).map(normalizeBankAccount),
+    }
+  }
+
   // --- Cuentas -----------------------------------------------------------------
   async function listAccounts(personId: number): Promise<BankAccount[]> {
     const data = await contractRequest<any[]>(`/staff/persons/${personId}/bank-accounts`, 'No se pudieron cargar las cuentas')
     return data.map(normalizeBankAccount)
+  }
+
+  type AccountBody = { bank?: string, account_type?: string, account_number?: string }
+
+  async function createAccount(personId: number, body: AccountBody): Promise<BankAccount> {
+    return normalizeBankAccount(await contractRequest(`/staff/persons/${personId}/bank-accounts`, 'No se pudo agregar la cuenta', { method: 'POST', body }))
+  }
+
+  /** Corrige la cuenta en todos los contratos que giran a ella. */
+  async function updateAccount(id: number, changes: AccountBody): Promise<BankAccount> {
+    return normalizeBankAccount(await contractRequest(`/staff/bank-accounts/${id}`, 'No se pudo corregir la cuenta', { method: 'PATCH', body: changes }))
+  }
+
+  /** 409 si algun contrato la usa. */
+  async function deleteAccount(id: number): Promise<true> {
+    await contractRequest(`/staff/bank-accounts/${id}`, 'No se pudo eliminar la cuenta', { method: 'DELETE' })
+    return true
   }
 
   // --- Inmuebles ---------------------------------------------------------------
@@ -88,15 +130,29 @@ export function useContractRecords() {
     return normalizePropertyRecord(await contractRequest(`/staff/properties/${id}`, 'No se pudo cargar el inmueble'))
   }
 
+  /**
+   * Corrige el inmueble en todos sus contratos. El id devuelto puede ser otro:
+   * si la unidad ya tenia registro, los contratos pasan a ese.
+   */
+  async function updateProperty(id: number, changes: Record<string, unknown>): Promise<PropertyRecord> {
+    return normalizePropertyRecord(await contractRequest(`/staff/properties/${id}`, 'No se pudo corregir el inmueble', { method: 'PATCH', body: changes }))
+  }
+
   return {
     fetchComplexes,
     fetchPropertyTypes,
     fetchAdvisors,
     lookupPerson,
     updatePerson,
+    searchPersons,
+    getPerson,
     listAccounts,
+    createAccount,
+    updateAccount,
+    deleteAccount,
     lookupProperty,
     searchProperties,
     getProperty,
+    updateProperty,
   }
 }

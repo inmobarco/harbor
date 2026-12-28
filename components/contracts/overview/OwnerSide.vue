@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { Pencil } from 'lucide-vue-next'
+import { Button } from '~/components/ui/button'
 import { formatCop, formatPct, periodFields, textOrDash, type OverviewField } from '~/lib/contracts'
 import type { OverviewOwner } from '~/types/contract'
 
 /** Parte propietaria de la ficha. */
 const props = defineProps<{ owner: OverviewOwner }>()
 const emit = defineEmits<{ (e: 'changed', warnings?: string[]): void }>()
+
+const termsOpen = ref(false)
+const peopleOpen = ref(false)
+const payeesOpen = ref(false)
 
 const fields = computed<OverviewField[]>(() => {
   const o = props.owner
@@ -30,12 +36,20 @@ const people = computed(() => (['owner', 'attorney'] as const).flatMap((role) =>
 <template>
   <div class="flex flex-col gap-4">
     <ContractsOverviewSection title="Condiciones del propietario">
+      <template #actions><Button variant="outline" size="sm" @click="termsOpen = true"><Pencil class="h-4 w-4" /> Editar condiciones</Button></template>
       <ContractsOverviewFields :fields="fields" :notes="owner.notes" />
     </ContractsOverviewSection>
-    <ContractsOverviewPeople title="Propietarios y apoderados" :people="people" empty="Sin propietarios registrados." />
-    <ContractsOverviewPayees :payees="owner.payees" />
+    <ContractsOverviewPeople title="Propietarios y apoderados" :people="people" empty="Sin propietarios registrados." @changed="emit('changed')">
+      <template #actions><Button variant="outline" size="sm" @click="peopleOpen = true"><Pencil class="h-4 w-4" /> Cambiar personas</Button></template>
+    </ContractsOverviewPeople>
+    <ContractsOverviewPayees :payees="owner.payees">
+      <template #actions><Button variant="outline" size="sm" @click="payeesOpen = true"><Pencil class="h-4 w-4" /> Editar cuentas</Button></template>
+    </ContractsOverviewPayees>
     <ContractsOverviewPayout :owner="owner" @changed="w => emit('changed', w)" />
     <ContractsOverviewAdjustments :contract-id="owner.id" side="owner" :items="owner.recurringAdjustments" @changed="emit('changed')" />
     <ContractsOverviewRentHistory :contract="owner" @changed="emit('changed')" />
+    <ContractsTermsDialog v-model:open="termsOpen" side="owner" :contract="owner" @saved="emit('changed')" />
+    <ContractsPartiesDialog v-model:open="peopleOpen" :contract="owner" @saved="w => emit('changed', w)" />
+    <ContractsPayeesDialog v-model:open="payeesOpen" :owner="owner" @saved="emit('changed')" />
   </div>
 </template>
