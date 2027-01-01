@@ -29,12 +29,16 @@ const PERSON_FIELD_LABELS: Record<string, string> = {
   email: 'Correo',
   emergency_contact_name: 'Contacto de emergencia',
   emergency_contact_phone: 'Celular de emergencia',
+  id_issue_place: 'Lugar de expedición',
+  address: 'Dirección de notificación',
+  city: 'Ciudad',
 }
 
 /** Los demas campos, para nombrarlos en la lista general de errores. */
 const OTHER_FIELD_LABELS: Record<string, string> = {
   co_debtors: 'Codeudores',
   owners: 'Propietarios',
+  attorney: 'Apoderado',
   payees: 'Cuentas',
   owner_rent_amount: 'Canon del propietario',
   commission_pct: 'Comisión',
@@ -96,18 +100,23 @@ function fieldLabel(field: string): string {
   return CONTRACT_FIELD_LABELS[field] ?? OTHER_FIELD_LABELS[field] ?? PERSON_FIELD_LABELS[field] ?? field
 }
 
+const SINGLE_PERSON_LABELS: Record<string, string> = { tenant: 'Arrendatario', attorney: 'Apoderado' }
+
 /** Nombre legible del campo para mostrarlo fuera del formulario. */
 export function describeFieldKey(key: string): string {
   const parts = key.split('.')
-  if (parts[0] === 'tenant') {
-    return ['Arrendatario', PERSON_FIELD_LABELS[parts[1]] ?? parts.slice(1).join(' ')].filter(Boolean).join(' · ')
+  const single = SINGLE_PERSON_LABELS[parts[0]]
+  if (single) {
+    return [single, PERSON_FIELD_LABELS[parts[1]] ?? parts.slice(1).join(' ')].filter(Boolean).join(' · ')
   }
   const list = LIST_LABELS[parts[0]]
   if (list) {
     const n = Number(parts[1])
     const indexed = parts[1] !== undefined && Number.isInteger(n)
     const field = (indexed ? parts.slice(2) : parts.slice(1)).at(-1)
-    return [indexed ? `${list.one} ${n + 1}` : list.many, field ? fieldLabel(field) : ''].filter(Boolean).join(' · ')
+    // En una persona, la direccion es la de notificacion
+    const label = field ? (parts[0] === 'payees' ? fieldLabel(field) : PERSON_FIELD_LABELS[field] ?? fieldLabel(field)) : ''
+    return [indexed ? `${list.one} ${n + 1}` : list.many, label].filter(Boolean).join(' · ')
   }
   // Los objetos anidados (property, lease, owner) se nombran por su campo
   return fieldLabel(parts.at(-1) ?? key)
@@ -140,11 +149,12 @@ function cleanMsg(msg: unknown): string {
 function normalizeConflicts(raw: unknown): NameConflict[] {
   if (!Array.isArray(raw)) return []
   return raw.filter(c => c && c.stored).map((c: any) => ({
-    role: c.role === 'co_debtor' || c.role === 'owner' ? c.role : 'tenant',
+    // Un rol desconocido no puede caer en otra persona: se descarta abajo
+    role: c.role === 'co_debtor' || c.role === 'owner' || c.role === 'attorney' || c.role === 'tenant' ? c.role : null,
     position: Number(c.position) || 1,
     submitted: { firstNames: String(c.submitted?.first_names ?? ''), lastNames: str(c.submitted?.last_names) },
     stored: normalizePerson(c.stored),
-  }))
+  })).filter((c): c is NameConflict => c.role !== null)
 }
 
 /**

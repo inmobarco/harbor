@@ -98,7 +98,7 @@ export function buildLeasePayload(d: LeaseContractDraft, complexAddress: string 
     term_months: parseInteger(d.termMonths),
     cutoff_day: parseInteger(d.cutoffDay),
     tenant: personPayload(d.tenant),
-    co_debtors: d.coDebtors.map(personPayload),
+    co_debtors: d.coDebtors.map(p => personPayload(p)),
     // Es del tercero: sin escribirla, conserva la que tenga guardada
     ...(d.withholdingPct.trim() ? { withholding_pct: parsePct(d.withholdingPct) } : {}),
     advisor_user_id: parseInteger(d.advisorUserId),

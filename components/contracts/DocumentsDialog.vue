@@ -4,7 +4,7 @@ import { Loader2 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '~/components/ui/dialog'
 import { ContractApiError } from '~/lib/contracts'
-import type { LeaseDocumentsResult } from '~/types/contract'
+import type { ContractSide, LeaseDocumentsResult } from '~/types/contract'
 
 /**
  * Descargas de un contrato del listado. Las URL se piden al abrir (vencen a
@@ -15,6 +15,8 @@ const props = defineProps<{
   open: boolean
   contractId: number | null
   cto: string
+  /** El propietario tiene solo el contrato, sin carta. */
+  side?: ContractSide
 }>()
 
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
@@ -61,7 +63,7 @@ watch(() => [props.open, props.contractId] as const, ([isOpen]) => {
       <DialogHeader>
         <DialogTitle class="text-lg font-bold text-harbor-black">Documentos del contrato {{ cto }}</DialogTitle>
         <DialogDescription class="text-sm text-harbor-black/60">
-          Contrato y carta de presentación de la última elaboración.
+          {{ side === 'owner' ? 'Contrato de administración de la última generación.' : 'Contrato y carta de presentación de la última elaboración.' }}
         </DialogDescription>
       </DialogHeader>
 
@@ -77,7 +79,7 @@ watch(() => [props.open, props.contractId] as const, ([isOpen]) => {
 
       <template v-else-if="result">
         <p v-if="result.regenerated" class="text-xs text-harbor-black/50">Los archivos se habían borrado y se generaron de nuevo con los mismos datos.</p>
-        <ContractsDocumentLinks :documents="result.documents" @expired="load" />
+        <ContractsDocumentLinks :documents="result.documents" :side="side" @expired="load" />
       </template>
     </DialogContent>
   </Dialog>

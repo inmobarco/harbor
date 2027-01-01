@@ -1,5 +1,7 @@
 import type {
   AdjustmentDirection,
+  ContractGeneration,
+  ContractSide,
   ContractOverview,
   ContractProperty,
   ContractRenewal,
@@ -55,6 +57,11 @@ export const DOCUMENT_KIND_LABELS: Record<LeaseDocument['kind'], string> = {
   cover_letter: 'Carta de presentación',
 }
 
+/** El contrato del propietario es de administracion; el del arrendatario, de arrendamiento. */
+export function documentKindLabel(kind: LeaseDocument['kind'], side: ContractSide = 'lease'): string {
+  return kind === 'contract' && side === 'owner' ? 'Contrato de administración' : DOCUMENT_KIND_LABELS[kind]
+}
+
 export function normalizeProperty(raw: any): ContractProperty {
   return {
     id: Number(raw.id),
@@ -71,7 +78,7 @@ export function toStatus(v: unknown): ContractStatus {
   return v === 'pending' || v === 'auto_renewal' || v === 'ending' || v === 'terminated' ? v : 'active'
 }
 
-function normalizeGeneration(g: any): OverviewLease['latestGeneration'] {
+function normalizeGeneration(g: any): ContractGeneration | null {
   return g
     ? { id: Number(g.id), createdAt: String(g.created_at ?? ''), filesAvailable: g.files_available === true }
     : null
@@ -155,6 +162,7 @@ function overviewBase(raw: any): OverviewContractBase {
     renewals: list(raw.renewals, normalizeRenewal),
     nextRenewal: raw.next_renewal ? normalizeNextRenewal(raw.next_renewal) : null,
     recurringAdjustments: list(raw.recurring_adjustments, normalizeRecurring),
+    latestGeneration: normalizeGeneration(raw.latest_generation),
   }
 }
 
@@ -180,7 +188,6 @@ function normalizeOverviewLease(raw: any): OverviewLease {
     securityDepositAmount: numOrNull(raw.security_deposit_amount),
     securityDepositReturnedOn: str(raw.security_deposit_returned_on),
     createdByName: str(raw.created_by_name),
-    latestGeneration: normalizeGeneration(raw.latest_generation),
     payment: raw.payment ? normalizeLeasePayment(raw.payment) : null,
     tenant: raw.tenant ? normalizePersonFull(raw.tenant) : null,
     coDebtors: list(raw.co_debtors, normalizePersonFull),

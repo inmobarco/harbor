@@ -24,10 +24,11 @@ export function emptyOwnerDraft(): OwnerContractDraft {
   return {
     contractNumber: '',
     contractSuffix: '',
-    source: 'existing',
+    source: 'new',
     propertyId: null,
     property: emptyPropertyDraft(),
     owners: [emptyPersonDraft()],
+    attorney: null,
     ownerRentAmount: '',
     commissionPct: '',
     paymentDay: '',
@@ -82,11 +83,16 @@ export function validateOwnerContract(d: OwnerContractDraft): Record<string, str
 
   if (!d.owners.length) errors.owners = 'Agrega al menos un propietario'
   else if (d.owners.length > MAX_OWNERS) errors.owners = `Máximo ${MAX_OWNERS} propietarios`
-  const repeated = repeatedDocuments(d.owners)
+  // El apoderado no puede ser tambien propietario
+  const repeated = repeatedDocuments([...d.owners, ...(d.attorney ? [d.attorney] : [])])
   d.owners.forEach((p, i) => {
     validatePerson(p, `owners.${i}`, errors, false)
     if (repeated.has(p.localId)) errors[`owners.${i}.id_number`] = 'Este documento se repite en el contrato'
   })
+  if (d.attorney) {
+    validatePerson(d.attorney, 'attorney', errors, false)
+    if (repeated.has(d.attorney.localId)) errors['attorney.id_number'] = 'El apoderado no puede ser también propietario'
+  }
   validatePayees(d.payees, errors)
   return errors
 }
@@ -102,7 +108,8 @@ export function buildOwnerPayload(d: OwnerContractDraft, leaseContractId: number
   return {
     ...place,
     contract_suffix: d.contractSuffix.trim().toUpperCase(),
-    owners: d.owners.map(personPayload),
+    owners: d.owners.map(p => personPayload(p, true)),
+    ...(d.attorney ? { attorney: personPayload(d.attorney, true) } : {}),
     owner_rent_amount: parseDigits(d.ownerRentAmount),
     commission_pct: parsePct(d.commissionPct),
     payment_day: parseInteger(d.paymentDay),

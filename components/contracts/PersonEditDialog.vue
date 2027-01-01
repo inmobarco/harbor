@@ -70,7 +70,7 @@ function setKind(kind: 'natural' | 'legal') {
 }
 
 const IDENTITY = ['kind', 'first_names', 'last_names', 'id_type', 'id_number', 'id_check_digit']
-const CONTACT = ['phone', 'email', 'emergency_contact_name', 'emergency_contact_phone', 'withholding_pct', 'address', 'city', 'notes']
+const CONTACT = ['phone', 'email', 'emergency_contact_name', 'emergency_contact_phone', 'id_issue_place', 'withholding_pct', 'address', 'city', 'notes']
 const shown = computed(() => (props.full ? [...IDENTITY, ...CONTACT] : IDENTITY))
 
 function validate(changes: Record<string, unknown>): Record<string, string> {
@@ -147,6 +147,9 @@ const cls = (field: string) => (fieldErrors.value[field] ? 'border-harbor-error'
       <ContractsField v-if="legal" class="col-span-1" label="DV" for="pe-dv" :error="err('id_check_digit')">
         <Input id="pe-dv" v-model="form.idCheckDigit" autocomplete="off" maxlength="1" inputmode="numeric" class="font-mono" :class="cls('id_check_digit')" />
       </ContractsField>
+      <ContractsField v-if="full && !legal" class="col-span-6" label="Lugar de expedición" for="pe-issue" :error="err('id_issue_place')" hint="Se imprime en el contrato de propietario">
+        <Input id="pe-issue" v-model="form.idIssuePlace" autocomplete="off" maxlength="100" :class="cls('id_issue_place')" />
+      </ContractsField>
 
       <template v-if="full">
         <ContractsField class="col-span-2" label="Celular" for="pe-phone" :error="err('phone')">
@@ -155,11 +158,11 @@ const cls = (field: string) => (fieldErrors.value[field] ? 'border-harbor-error'
         <ContractsField class="col-span-4" label="Correo" for="pe-email" :error="err('email')">
           <Input id="pe-email" v-model="form.email" type="email" autocomplete="off" maxlength="150" :class="cls('email')" />
         </ContractsField>
-        <ContractsField class="col-span-4" label="Dirección" for="pe-address" :error="err('address')">
-          <Input id="pe-address" v-model="extras.address" autocomplete="off" maxlength="255" :class="cls('address')" />
+        <ContractsField class="col-span-4" label="Dirección de notificación" for="pe-address" :error="err('address')">
+          <Input id="pe-address" v-model="form.address" autocomplete="off" maxlength="255" :class="cls('address')" />
         </ContractsField>
         <ContractsField class="col-span-2" label="Ciudad" for="pe-city" :error="err('city')">
-          <Input id="pe-city" v-model="extras.city" autocomplete="off" maxlength="100" :class="cls('city')" />
+          <Input id="pe-city" v-model="form.city" autocomplete="off" maxlength="100" :class="cls('city')" />
         </ContractsField>
         <ContractsField class="col-span-4" label="Contacto de emergencia" for="pe-ec-name" :error="err('emergency_contact_name')">
           <Input id="pe-ec-name" v-model="form.emergencyContactName" autocomplete="off" maxlength="150" :class="cls('emergency_contact_name')" />

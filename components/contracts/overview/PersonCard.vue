@@ -33,7 +33,7 @@ const legal = computed(() => props.person.kind === 'legal')
           <span class="truncate">{{ personName(person) }}</span>
         </p>
         <p class="font-mono text-xs text-harbor-black/60">
-          {{ formatDocument(person.idType, person.idNumber, person.idCheckDigit) }}
+          {{ formatDocument(person.idType, person.idNumber, person.idCheckDigit) }}<span v-if="!legal && person.idIssuePlace" class="font-sans"> · expedida en {{ person.idIssuePlace }}</span>
         </p>
       </div>
       <span v-if="!person.isActive" class="shrink-0 rounded-full bg-harbor-surface-gray px-2 py-0.5 text-xs font-semibold text-harbor-black/60">Inactivo</span>
@@ -54,7 +54,7 @@ const legal = computed(() => props.person.kind === 'legal')
         <dd class="truncate" :class="person.email ? 'text-harbor-black' : 'text-harbor-black/40'">{{ person.email ?? 'Sin correo' }}</dd>
       </div>
       <div v-if="person.address || person.city" class="flex gap-2 text-harbor-black/70">
-        <dt class="shrink-0 text-harbor-black/40">Dirección</dt>
+        <dt class="shrink-0 text-harbor-black/40">Notificación</dt>
         <dd>{{ [person.address, person.city].filter(Boolean).join(', ') }}</dd>
       </div>
       <div v-if="person.emergencyContactName || person.emergencyContactPhone" class="flex gap-2 text-harbor-black/70">

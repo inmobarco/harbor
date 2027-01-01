@@ -64,7 +64,7 @@ const people = computed(() => [
     </ContractsOverviewSection>
     <ContractsOverviewAdjustments :contract-id="lease.id" side="lease" :items="lease.recurringAdjustments" @changed="emit('changed')" />
     <ContractsOverviewRentHistory :contract="lease" @changed="emit('changed')" />
-    <ContractsOverviewDocuments :lease="lease" @changed="emit('changed')" />
+    <ContractsOverviewDocuments :contract="lease" side="lease" @changed="emit('changed')" />
     <ContractsTermsDialog v-model:open="termsOpen" side="lease" :contract="lease" @saved="emit('changed')" />
     <ContractsPartiesDialog v-model:open="peopleOpen" :contract="lease" @saved="w => emit('changed', w)" />
   </div>
