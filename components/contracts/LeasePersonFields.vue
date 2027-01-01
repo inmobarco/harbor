@@ -8,8 +8,9 @@ import { ContractApiError, applyStoredIdentity, applyStoredPerson, clearPerson, 
 import { CONTRACT_ID_TYPES, type ContractPerson, type LeasePersonDraft } from '~/types/contract'
 
 /**
- * Campos de una persona del contrato (arrendatario, codeudor o propietario). Edita el
- * objeto recibido en su lugar, como los editores de mantenimiento.
+ * Campos de una persona del contrato (arrendatario, codeudor, propietario o
+ * apoderado). Edita el objeto recibido en su lugar, como los editores de
+ * mantenimiento.
  *
  * Al completar tipo y numero de documento busca el tercero guardado
  * (POST /staff/persons/lookup). Si existe, llena el formulario y deja nombre y
@@ -19,7 +20,7 @@ import { CONTRACT_ID_TYPES, type ContractPerson, type LeasePersonDraft } from '~
 const props = defineProps<{
   person: LeasePersonDraft
   title: string
-  /** Prefijo de las llaves de error: "tenant", "co_debtors.0" u "owners.0". */
+  /** Prefijo de las llaves de error: "tenant", "co_debtors.0", "owners.0" o "attorney". */
   errorPrefix: string
   /** Prefijo de los id de los inputs, unico en la pagina. */
   idPrefix: string
@@ -28,8 +29,11 @@ const props = defineProps<{
   duplicate?: boolean
   removable?: boolean
   disabled?: boolean
-  /** Propietarios: celular y correo son opcionales. */
-  contactOptional?: boolean
+  /**
+   * Propietario o apoderado: celular y correo opcionales, y lugar de expedicion
+   * y direccion de notificacion, que se imprimen en su contrato.
+   */
+  owner?: boolean
 }>()
 
 const emit = defineEmits<{ (e: 'remove'): void }>()
@@ -273,15 +277,36 @@ const personError = computed(() => props.errors[props.errorPrefix])
       </div>
 
       <div class="col-span-2 space-y-1.5">
-        <Label :for="id('phone')" class="text-xs font-semibold text-harbor-black/70">Celular{{ contactOptional ? '' : ' *' }}</Label>
+        <Label :for="id('phone')" class="text-xs font-semibold text-harbor-black/70">Celular{{ owner ? '' : ' *' }}</Label>
         <Input :id="id('phone')" v-model="person.phone" type="tel" autocomplete="off" class="font-mono" placeholder="3001234567" :class="inputClass('phone')" />
         <p v-if="err('phone')" class="text-xs text-harbor-error">{{ err('phone') }}</p>
       </div>
       <div class="col-span-4 space-y-1.5">
-        <Label :for="id('email')" class="text-xs font-semibold text-harbor-black/70">Correo{{ contactOptional ? '' : ' *' }}</Label>
+        <Label :for="id('email')" class="text-xs font-semibold text-harbor-black/70">Correo{{ owner ? '' : ' *' }}</Label>
         <Input :id="id('email')" v-model="person.email" type="email" autocomplete="off" :class="inputClass('email')" />
         <p v-if="err('email')" class="text-xs text-harbor-error">{{ err('email') }}</p>
       </div>
+
+      <template v-if="owner">
+        <div class="col-span-4 space-y-1.5">
+          <Label :for="id('address')" class="text-xs font-semibold text-harbor-black/70">Dirección de notificación</Label>
+          <Input :id="id('address')" v-model="person.address" autocomplete="off" maxlength="255" :class="inputClass('address')" />
+          <p v-if="err('address')" class="text-xs text-harbor-error">{{ err('address') }}</p>
+        </div>
+        <div class="col-span-2 space-y-1.5">
+          <Label :for="id('city')" class="text-xs font-semibold text-harbor-black/70">Ciudad</Label>
+          <Input :id="id('city')" v-model="person.city" autocomplete="off" maxlength="100" :class="inputClass('city')" />
+          <p v-if="err('city')" class="text-xs text-harbor-error">{{ err('city') }}</p>
+        </div>
+        <div v-if="!legal" class="col-span-3 space-y-1.5">
+          <Label :for="id('issue')" class="text-xs font-semibold text-harbor-black/70">Lugar de expedición</Label>
+          <Input :id="id('issue')" v-model="person.idIssuePlace" autocomplete="off" maxlength="100" placeholder="Medellín" :class="inputClass('id_issue_place')" />
+          <p v-if="err('id_issue_place')" class="text-xs text-harbor-error">{{ err('id_issue_place') }}</p>
+        </div>
+        <p class="text-xs text-harbor-black/50" :class="legal ? 'col-span-6 -mt-1' : 'col-span-3 self-end pb-2'">
+          Opcionales: se imprimen en el contrato si están. Vaciarlos aquí no borra lo guardado.
+        </p>
+      </template>
 
       <div class="col-span-4 space-y-1.5">
         <Label :for="id('ec-name')" class="text-xs font-semibold text-harbor-black/70">Contacto de emergencia (opcional)</Label>

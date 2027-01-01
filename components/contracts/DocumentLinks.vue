@@ -2,15 +2,15 @@
 import { computed } from 'vue'
 import { useNow } from '@vueuse/core'
 import { Download, FileText } from 'lucide-vue-next'
-import { DOCUMENT_KIND_LABELS } from '~/lib/contracts'
-import type { LeaseDocument } from '~/types/contract'
+import { documentKindLabel } from '~/lib/contracts'
+import type { ContractSide, LeaseDocument } from '~/types/contract'
 
 /**
- * Las 4 descargas de una generacion. Las URL son firmadas y vencen a los
+ * Las descargas de una generacion (4 del arrendatario, 2 del propietario). Las URL son firmadas y vencen a los
  * 15 minutos: al vencer se tachan y el padre ofrece pedirlas de nuevo.
  * No se guardan ni se comparten: cualquiera con el enlace descarga el archivo.
  */
-const props = defineProps<{ documents: LeaseDocument[] }>()
+const props = defineProps<{ documents: LeaseDocument[], side?: ContractSide }>()
 const emit = defineEmits<{ (e: 'expired'): void }>()
 
 const now = useNow({ interval: 15_000 })
@@ -43,7 +43,7 @@ const expiresLabel = computed(() => {
         <FileText class="h-5 w-5 shrink-0" :class="doc.format === 'pdf' ? 'text-red-600' : 'text-harbor-blue-dark'" />
         <div class="min-w-0 flex-1">
           <p class="text-[11px] font-bold uppercase tracking-wide text-harbor-black/40">
-            {{ DOCUMENT_KIND_LABELS[doc.kind] }} · {{ doc.format.toUpperCase() }}
+            {{ documentKindLabel(doc.kind, side) }} · {{ doc.format.toUpperCase() }}
           </p>
           <a
             v-if="!isExpired(doc.urlExpiresAt)"

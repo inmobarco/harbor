@@ -35,6 +35,9 @@ export function emptyPersonDraft(): LeasePersonDraft {
     email: '',
     emergencyContactName: '',
     emergencyContactPhone: '',
+    idIssuePlace: '',
+    address: '',
+    city: '',
     storedId: null,
   }
 }
@@ -56,6 +59,9 @@ export function applyStoredPerson(draft: LeasePersonDraft, p: ContractPerson): v
   draft.email = p.email ?? ''
   draft.emergencyContactName = p.emergencyContactName ?? ''
   draft.emergencyContactPhone = p.emergencyContactPhone ?? ''
+  draft.idIssuePlace = p.idIssuePlace ?? ''
+  draft.address = p.address ?? ''
+  draft.city = p.city ?? ''
 }
 
 /** Deja la persona en blanco conservando su llave. */
@@ -64,13 +70,14 @@ export function clearPerson(draft: LeasePersonDraft): void {
 }
 
 /**
- * Toma la identidad guardada y conserva el contacto escrito en el formulario
- * (al corregir el tercero o resolver un conflicto de nombre).
+ * Toma la identidad guardada y conserva lo demas escrito en el formulario:
+ * contacto, expedicion y direccion (al corregir el tercero o resolver un
+ * conflicto de nombre).
  */
 export function applyStoredIdentity(draft: LeasePersonDraft, p: ContractPerson): void {
-  const { phone, email, emergencyContactName, emergencyContactPhone } = draft
+  const { phone, email, emergencyContactName, emergencyContactPhone, idIssuePlace, address, city } = draft
   applyStoredPerson(draft, p)
-  Object.assign(draft, { phone, email, emergencyContactName, emergencyContactPhone })
+  Object.assign(draft, { phone, email, emergencyContactName, emergencyContactPhone, idIssuePlace, address, city })
 }
 
 export function personDraftFrom(p: ContractPerson): LeasePersonDraft {
@@ -120,7 +127,13 @@ export function repeatedDocuments(people: LeasePersonDraft[]): Set<string> {
   return new Set(people.filter((_, i) => keys[i] && keys.indexOf(keys[i]) !== keys.lastIndexOf(keys[i])).map(p => p.localId))
 }
 
-/** contactRequired: arrendatario y codeudores. El contacto de un propietario es opcional. */
+/** Largos maximos de los datos de propietario y apoderado (OwnerPersonIn). */
+export const OWNER_PERSON_MAX = { id_issue_place: 100, address: 255, city: 100 } as const
+
+/**
+ * contactRequired: arrendatario y codeudores. El contacto de un propietario o
+ * apoderado es opcional; a ellos se les revisan expedicion y direccion.
+ */
 export function validatePerson(p: LeasePersonDraft, prefix: string, errors: Record<string, string>, contactRequired = true): void {
   const set = (field: string, msg: string) => { errors[`${prefix}.${field}`] = msg }
 
@@ -150,9 +163,17 @@ export function validatePerson(p: LeasePersonDraft, prefix: string, errors: Reco
   if (p.emergencyContactPhone.trim() && !normalizePhone(p.emergencyContactPhone)) {
     set('emergency_contact_phone', 'Debe ser un celular de 10 dígitos que empiece por 3')
   }
+
+  if (!contactRequired) {
+    const values = { id_issue_place: p.kind === 'legal' ? '' : p.idIssuePlace, address: p.address, city: p.city }
+    for (const [field, max] of Object.entries(OWNER_PERSON_MAX)) {
+      if (cleanSpaces(values[field as keyof typeof values]).length > max) set(field, `Máximo ${max} caracteres`)
+    }
+  }
 }
 
-export function personPayload(p: LeasePersonDraft): LeasePersonPayload {
+/** owner: propietario o apoderado, que llevan expedicion y direccion de notificacion. */
+export function personPayload(p: LeasePersonDraft, owner = false): LeasePersonPayload {
   const legal = p.kind === 'legal'
   const payload: LeasePersonPayload = {
     kind: p.kind,
@@ -167,6 +188,12 @@ export function personPayload(p: LeasePersonDraft): LeasePersonPayload {
   // Opcionales: vacios no se envian (en un tercero guardado, la API conserva los suyos)
   if (p.emergencyContactName.trim()) payload.emergency_contact_name = cleanSpaces(p.emergencyContactName)
   if (p.emergencyContactPhone.trim()) payload.emergency_contact_phone = p.emergencyContactPhone.trim()
+  if (owner) {
+    // La expedicion no aplica a una persona juridica
+    if (!legal && cleanSpaces(p.idIssuePlace)) payload.id_issue_place = cleanSpaces(p.idIssuePlace)
+    if (cleanSpaces(p.address)) payload.address = cleanSpaces(p.address)
+    if (cleanSpaces(p.city)) payload.city = cleanSpaces(p.city)
+  }
   return payload
 }
 
@@ -184,6 +211,9 @@ export function personPatch(before: ContractPerson, after: LeasePersonDraft): Re
     email: after.email.trim().toLowerCase() || null,
     emergency_contact_name: cleanSpaces(after.emergencyContactName) || null,
     emergency_contact_phone: after.emergencyContactPhone.trim() || null,
+    id_issue_place: legal ? before.idIssuePlace : cleanSpaces(after.idIssuePlace) || null,
+    address: cleanSpaces(after.address) || null,
+    city: cleanSpaces(after.city) || null,
   }
   const prev: Record<string, string | null> = {
     kind: before.kind,
@@ -196,35 +226,35 @@ export function personPatch(before: ContractPerson, after: LeasePersonDraft): Re
     email: before.email,
     emergency_contact_name: before.emergencyContactName,
     emergency_contact_phone: before.emergencyContactPhone,
+    id_issue_place: before.idIssuePlace,
+    address: before.address,
+    city: before.city,
   }
   const changes: Record<string, string | null> = {}
   for (const [k, v] of Object.entries(next)) if (v !== (prev[k] ?? null)) changes[k] = v
   return changes
 }
 
-/** Lo que solo se edita en el registro del tercero, no en el contrato. */
+/**
+ * Lo que solo se edita en el registro del tercero, no en el contrato. La
+ * direccion y la ciudad van en el borrador de la persona (personPatch).
+ */
 export interface PersonExtrasDraft {
   withholdingPct: string
-  address: string
-  city: string
   notes: string
 }
 
 export function personExtrasDraft(p: ContractPersonFull | null): PersonExtrasDraft {
-  return { withholdingPct: pctInput(p?.withholdingPct ?? 0), address: p?.address ?? '', city: p?.city ?? '', notes: p?.notes ?? '' }
+  return { withholdingPct: pctInput(p?.withholdingPct ?? 0), notes: p?.notes ?? '' }
 }
 
 export function personExtrasPatch(before: ContractPersonFull, d: PersonExtrasDraft): Record<string, string | number | null> {
   const next: Record<string, string | number | null> = {
     withholding_pct: parsePct(d.withholdingPct),
-    address: cleanSpaces(d.address) || null,
-    city: cleanSpaces(d.city) || null,
     notes: d.notes.trim() || null,
   }
   const prev: Record<string, string | number | null> = {
     withholding_pct: before.withholdingPct ?? 0,
-    address: before.address,
-    city: before.city,
     notes: before.notes,
   }
   return Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== prev[k]))
@@ -247,6 +277,9 @@ export function normalizePerson(raw: any): ContractPerson {
     email: str(raw.email),
     emergencyContactName: str(raw.emergency_contact_name),
     emergencyContactPhone: str(raw.emergency_contact_phone),
+    idIssuePlace: str(raw.id_issue_place),
+    address: str(raw.address),
+    city: str(raw.city),
   }
 }
 
@@ -255,8 +288,6 @@ export function normalizePersonFull(raw: any): ContractPersonFull {
     ...normalizePerson(raw),
     legalRepresentativeId: numOrNull(raw.legal_representative_id),
     withholdingPct: numOrNull(raw.withholding_pct),
-    address: str(raw.address),
-    city: str(raw.city),
     notes: str(raw.notes),
     isActive: raw.is_active !== false,
   }

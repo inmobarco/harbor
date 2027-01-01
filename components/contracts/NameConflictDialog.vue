@@ -23,6 +23,7 @@ const emit = defineEmits<{
 
 function roleLabel(c: NameConflict): string {
   if (c.role === 'tenant') return 'Arrendatario'
+  if (c.role === 'attorney') return 'Apoderado'
   return `${c.role === 'owner' ? 'Propietario' : 'Codeudor'} ${c.position}`
 }
 

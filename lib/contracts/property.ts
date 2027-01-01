@@ -1,5 +1,5 @@
 import type { BankAccount, ContractRef, OverviewContractBase, PersonContractRef, PropertyDraft, PropertyRecord } from '~/types/contract'
-import { cleanSpaces, parseDigits, parseInteger } from './format'
+import { bogotaDate, cleanSpaces, parseDigits, parseInteger } from './format'
 import { list, numOrNull, str } from './raw'
 
 // Inmuebles y cuentas: registros unicos. Corregir uno cambia todos los
@@ -31,6 +31,44 @@ export function normalizePropertyRecord(raw: any): PropertyRecord {
     wasiPropertyId: numOrNull(raw.wasi_property_id),
     contracts: list(raw.contracts, normalizeContractRef),
   }
+}
+
+/**
+ * Vigente: sin fecha de terminacion o con una futura. El vencimiento no cuenta:
+ * los contratos se renuevan solos.
+ */
+export function contractInForce(c: Pick<ContractRef, 'terminatedOn'>, today: string = bogotaDate()): boolean {
+  return !c.terminatedOn || c.terminatedOn.slice(0, 10) > today
+}
+
+/** Que hacer con un inmueble registrado al crear un contrato de propietario. */
+export type OwnerPropertyCheck =
+  /** Sin contratos vigentes: se usa con property_id. */
+  | { kind: 'free' }
+  /** Ya tiene propietario vigente sin fecha de terminacion: no se puede. */
+  | { kind: 'blocked', contract: ContractRef }
+  /** Su propietario termina en una fecha futura: el nuevo empieza ese dia o despues. */
+  | { kind: 'owner_ending', contract: ContractRef }
+  /** Arrendatario vigente que nunca ha tenido propietario: se completa ese contrato. */
+  | { kind: 'complete_lease', contract: ContractRef }
+  /** Arrendatario vigente conectado a un propietario que ya termino. */
+  | { kind: 'previous_owner', contract: ContractRef }
+
+/** Misma regla que la API (409 property_has_owner_contract), para avisar antes de guardar. */
+export function ownerPropertyCheck(p: PropertyRecord, today: string = bogotaDate()): OwnerPropertyCheck {
+  const inForce = p.contracts.filter(c => contractInForce(c, today))
+  const owners = inForce.filter(c => c.side === 'owner')
+  const open = owners.find(c => !c.terminatedOn)
+  if (open) return { kind: 'blocked', contract: open }
+  if (owners.length) {
+    const last = owners.reduce((a, b) => (a.terminatedOn! >= b.terminatedOn! ? a : b))
+    return { kind: 'owner_ending', contract: last }
+  }
+  const lease = inForce.find(c => c.side === 'lease')
+  if (!lease) return { kind: 'free' }
+  return p.contracts.some(c => c.side === 'owner')
+    ? { kind: 'previous_owner', contract: lease }
+    : { kind: 'complete_lease', contract: lease }
 }
 
 const PARTY_ROLES = ['tenant', 'co_debtor', 'owner', 'attorney']

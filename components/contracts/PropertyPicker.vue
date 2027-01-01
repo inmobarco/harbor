@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { watchDebounced } from '@vueuse/core'
 import { Loader2, Search } from 'lucide-vue-next'
 import { Input } from '~/components/ui/input'
-import { ContractApiError, unitLabel } from '~/lib/contracts'
+import { ContractApiError, contractInForce, unitLabel } from '~/lib/contracts'
 import type { PropertyRecord } from '~/types/contract'
 
 /** Busca un inmueble registrado por conjunto, apartamento o CTO. */
@@ -61,8 +61,10 @@ onBeforeUnmount(() => controller?.abort())
             <span class="block truncate text-xs text-harbor-black/50">{{ [p.address, p.city].filter(Boolean).join(', ') }}</span>
           </span>
           <span class="shrink-0 text-right text-xs text-harbor-black/60">
-            <template v-if="p.contracts.length">CTO {{ [...new Set(p.contracts.map(c => c.cto))].join(', ') }}</template>
-            <template v-else>Sin contratos</template>
+            <span v-for="c in p.contracts" :key="c.id" class="block" :class="{ 'text-harbor-black/35 line-through': !contractInForce(c) }" :title="contractInForce(c) ? undefined : 'Terminado'">
+              CTO <span class="font-mono">{{ c.cto }}</span> · {{ c.side === 'owner' ? 'propietario' : 'arrendatario' }}
+            </span>
+            <template v-if="!p.contracts.length">Sin contratos</template>
           </span>
         </button>
       </li>

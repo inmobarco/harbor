@@ -48,6 +48,7 @@ const people = computed(() => (['owner', 'attorney'] as const).flatMap((role) =>
     <ContractsOverviewPayout :owner="owner" @changed="w => emit('changed', w)" />
     <ContractsOverviewAdjustments :contract-id="owner.id" side="owner" :items="owner.recurringAdjustments" @changed="emit('changed')" />
     <ContractsOverviewRentHistory :contract="owner" @changed="emit('changed')" />
+    <ContractsOverviewDocuments :contract="owner" side="owner" @changed="emit('changed')" />
     <ContractsTermsDialog v-model:open="termsOpen" side="owner" :contract="owner" @saved="emit('changed')" />
     <ContractsPartiesDialog v-model:open="peopleOpen" :contract="owner" @saved="w => emit('changed', w)" />
     <ContractsPayeesDialog v-model:open="payeesOpen" :owner="owner" @saved="emit('changed')" />

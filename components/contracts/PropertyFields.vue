@@ -16,6 +16,8 @@ const props = defineProps<{
   /** Prefijo de las llaves de error: "property." o vacio. */
   errorPrefix?: string
   showWasi?: boolean
+  /** Solo conjunto o unidad y apartamento: el resto es de un inmueble registrado, que no se edita aqui. */
+  identityOnly?: boolean
 }>()
 
 const complexOptions = computed(() => props.complexes.map(c => ({ value: String(c.id), label: c.name })))
@@ -51,7 +53,7 @@ const cls = (field: string) => (err(field) ? 'border-harbor-error' : '')
       <Input id="pf-apt" v-model="property.apartment" maxlength="20" autocomplete="off" class="font-mono uppercase" :class="cls('apartment')" />
     </ContractsField>
 
-    <template v-if="!property.hasComplex">
+    <template v-if="!property.hasComplex && !identityOnly">
       <ContractsField class="col-span-4" label="Dirección" for="pf-address" required :error="err('address')">
         <Input id="pf-address" v-model="property.address" maxlength="255" autocomplete="off" :class="cls('address')" />
       </ContractsField>
@@ -60,6 +62,7 @@ const cls = (field: string) => (err(field) ? 'border-harbor-error' : '')
       </ContractsField>
     </template>
 
+    <template v-if="!identityOnly">
     <ContractsField class="col-span-2" label="Parqueadero" for="pf-parking" :error="err('parking')">
       <Input id="pf-parking" v-model="property.parking" maxlength="20" autocomplete="off" class="font-mono" :class="cls('parking')" />
     </ContractsField>
@@ -76,10 +79,11 @@ const cls = (field: string) => (err(field) ? 'border-harbor-error' : '')
       :options="propertyTypes"
       empty-label="Sin definir"
       :error="err('property_type_id')"
-      hint="Sin tipo se trata como vivienda al renovar"
+      hint="Sin tipo se imprime como apartamento y se trata como vivienda al renovar"
     />
     <ContractsField v-if="showWasi" class="col-span-3" label="Código Wasi" for="pf-wasi" :error="err('wasi_property_id')">
       <Input id="pf-wasi" v-model="property.wasiPropertyId" maxlength="9" inputmode="numeric" autocomplete="off" class="font-mono" :class="cls('wasi_property_id')" />
     </ContractsField>
+    </template>
   </div>
 </template>

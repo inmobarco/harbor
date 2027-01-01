@@ -229,14 +229,13 @@ watch(docsOpen, (isOpen, wasOpen) => {
               <p v-if="c.createdByName" class="text-xs text-harbor-black/50">{{ c.createdByName }}</p>
             </td>
             <td class="whitespace-nowrap px-2.5 py-3 text-xs">
-              <span v-if="c.side === 'owner'" class="text-harbor-black/50">—</span>
-              <span v-else-if="!c.hasDocuments" class="text-harbor-black/50" title="Se generan desde la ficha">Sin generar</span>
+              <span v-if="!c.hasDocuments" class="text-harbor-black/50" title="Se generan desde la ficha">Sin generar</span>
               <Button
                 v-else
                 variant="ghost"
                 size="sm"
                 class="-ml-3 text-xs"
-                :title="c.filesAvailable ? 'Descargar contrato y carta' : 'Se generan de nuevo al descargar (unos segundos)'"
+                :title="c.filesAvailable ? (c.side === 'owner' ? 'Descargar el contrato de administración' : 'Descargar contrato y carta') : 'Se generan de nuevo al descargar (unos segundos)'"
                 :aria-label="`Descargar documentos del CTO ${c.cto}`"
                 @click="openDocuments(c)"
               >
@@ -266,6 +265,6 @@ watch(docsOpen, (isOpen, wasOpen) => {
       </Button>
     </div>
 
-    <ContractsDocumentsDialog v-model:open="docsOpen" :contract-id="docsContract?.id ?? null" :cto="docsContract?.cto ?? ''" />
+    <ContractsDocumentsDialog v-model:open="docsOpen" :contract-id="docsContract?.id ?? null" :cto="docsContract?.cto ?? ''" :side="docsContract?.side ?? 'lease'" />
   </div>
 </template>

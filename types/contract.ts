@@ -44,6 +44,10 @@ export interface LeasePersonPayload {
   email: string
   emergency_contact_name?: string | null
   emergency_contact_phone?: string | null
+  /** Solo propietarios y apoderado. Vacios no se envian: la API conserva lo guardado. */
+  id_issue_place?: string
+  address?: string
+  city?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -87,6 +91,11 @@ export interface ContractPerson {
   email: string | null
   emergencyContactName: string | null
   emergencyContactPhone: string | null
+  /** Lugar de expedicion del documento. Se imprime en el contrato de propietario. */
+  idIssuePlace: string | null
+  /** Direccion de notificacion (propietarios y apoderado). */
+  address: string | null
+  city: string | null
 }
 
 /** Inmueble guardado (GET /staff/properties/lookup). */
@@ -177,7 +186,7 @@ export interface ContractListFilters {
 
 /** Un elemento de detail.persons en el 409 person_name_mismatch. */
 export interface NameConflict {
-  role: 'tenant' | 'co_debtor' | 'owner'
+  role: 'tenant' | 'co_debtor' | 'owner' | 'attorney'
   /** Posicion en su lista, desde 1. */
   position: number
   submitted: { firstNames: string, lastNames: string | null }
@@ -202,6 +211,10 @@ export interface LeasePersonDraft {
   email: string
   emergencyContactName: string
   emergencyContactPhone: string
+  /** Solo se muestran en propietarios y apoderado. */
+  idIssuePlace: string
+  address: string
+  city: string
   /** Tercero guardado que coincide con el documento: nombre y documento quedan de solo lectura. */
   storedId: number | null
 }
@@ -237,10 +250,15 @@ export interface ContractPersonFull extends ContractPerson {
   legalRepresentativeId: number | null
   /** Retencion sobre la comision, en puntos (8.5 = 8,5 %). */
   withholdingPct: number | null
-  address: string | null
-  city: string | null
   notes: string | null
   isActive: boolean
+}
+
+/** Ultima generacion de documentos de un lado. */
+export interface ContractGeneration {
+  id: number
+  createdAt: string
+  filesAvailable: boolean
 }
 
 export interface RentChange {
@@ -315,6 +333,8 @@ export interface OverviewContractBase {
   /** null si el contrato tiene fecha de terminacion. */
   nextRenewal: NextRenewal | null
   recurringAdjustments: RecurringAdjustment[]
+  /** Ultima generacion de documentos, o null. */
+  latestGeneration: ContractGeneration | null
 }
 
 /** Lo que paga el arrendatario este mes, calculado por la API. */
@@ -337,8 +357,6 @@ export interface OverviewLease extends OverviewContractBase {
   securityDepositAmount: number | null
   securityDepositReturnedOn: string | null
   createdByName: string | null
-  /** Ultima generacion de documentos, o null. */
-  latestGeneration: { id: number, createdAt: string, filesAvailable: boolean } | null
   payment: LeasePayment | null
   /** null en importados sin arrendatario. */
   tenant: ContractPersonFull | null
@@ -588,6 +606,8 @@ export interface OwnerContractDraft {
   propertyId: number | null
   property: PropertyDraft
   owners: LeasePersonDraft[]
+  /** Apoderado opcional; null: sin apoderado. */
+  attorney: LeasePersonDraft | null
   ownerRentAmount: string
   commissionPct: string
   paymentDay: string
